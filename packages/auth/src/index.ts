@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 
 export const moduleDescription = 'Identidad gestionada; sin autorización implícita';
-type Contact = { kind: 'EMAIL' | 'PHONE'; value: string };
+export type Contact = { kind: 'EMAIL' | 'PHONE'; value: string };
 export type VerifiedIdentity = Readonly<{
   subject: string;
   guest: boolean;
@@ -84,6 +84,7 @@ export class SupabaseIdentityProvider implements IdentityProvider {
     path: string,
     body?: Record<string, unknown>,
     token?: string,
+    method?: 'PUT',
   ): Promise<unknown> {
     const headers: Record<string, string> = {
       apikey: this.publishableKey,
@@ -92,7 +93,7 @@ export class SupabaseIdentityProvider implements IdentityProvider {
     if (token !== undefined) headers.Authorization = 'Bearer ' + opaque(token);
     try {
       const response = await this.transport(new URL(path, this.endpoint), {
-        method: body === undefined ? 'GET' : 'POST',
+        method: method ?? (body === undefined ? 'GET' : 'POST'),
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         redirect: 'error',
@@ -149,6 +150,48 @@ export class SupabaseIdentityProvider implements IdentityProvider {
     if (!result.identity.guest) throw new IdentityError('DENIED');
     return result;
   }
+  /** Request linking a verified contact to the current anonymous identity.
+   * The provider, not PIYRE, sends and verifies the challenge.
+   */
+  async requestGuestLink(accessToken: string, input: Contact): Promise<void> {
+    const c = contact(input);
+    const current = await this.authenticate(accessToken);
+    if (!current.guest) throw new IdentityError('DENIED');
+    await this.request('user', { [c.kind.toLowerCase()]: c.value }, accessToken, 'PUT');
+  }
+
+  async verifyGuestLink(
+    accessToken: string,
+    input: Contact,
+    code: string,
+  ): Promise<IdentitySession> {
+    const c = contact(input);
+    if (!/^\d{6}$/.test(code)) throw new IdentityError('INVALID');
+    const before = await this.authenticate(accessToken);
+    if (!before.guest) throw new IdentityError('DENIED');
+    const result = await this.session(
+      await this.request(
+        'verify',
+        {
+          [c.kind.toLowerCase()]: c.value,
+          token: code,
+          type: c.kind === 'EMAIL' ? 'email_change' : 'phone_change',
+        },
+        accessToken,
+      ),
+    );
+    if (
+      result.identity.guest ||
+      result.identity.subject !== before.subject ||
+      !result.identity.contacts.some(
+        (x) => x.kind === c.kind && x.ref === this.contactRef(before.subject, c),
+      )
+    ) {
+      throw new IdentityError('DENIED');
+    }
+    return result;
+  }
+
   private async session(raw: unknown): Promise<IdentitySession> {
     const data = object(raw);
     const accessToken = opaque(data.access_token);
