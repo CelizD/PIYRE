@@ -1,0 +1,40 @@
+{
+  "name": "piyre",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24 <25",
+    "pnpm": ">=10 <11"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "pnpm -r --workspace-concurrency=1 run build",
+    "security:scan": "node scripts/scan-secrets.mjs",
+    "audit": "pnpm audit --audit-level high",
+    "sbom": "node scripts/sbom.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm security:scan && pnpm build"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "eslint": "10.16.0",
+    "typescript-eslint": "8.75.0",
+    "prettier": "3.10.2",
+    "vitest": "4.1.12",
+    "tsx": "4.23.15",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@playwright/test": "1.65.2",
+    "esbuild": "0.28.2",
+    "@next/eslint-plugin-next": "16.5.1"
+  }
+}

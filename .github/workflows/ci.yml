@@ -1,0 +1,51 @@
+name: PIYRE CI
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: piyre-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      PIYRE_MODE: sandbox
+      COLLECTION_LIVE: 'false'
+      PAYOUT_LIVE: 'false'
+      SCHEDULED_PAYOUTS: 'false'
+      DATABASE_URL: postgresql://piyre_local:piyre_local_only@127.0.0.1:55432/piyre_sandbox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+      - name: Enable pinned pnpm
+        run: corepack enable && corepack prepare pnpm@10.34.9 --activate
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm audit --audit-level high
+      - run: pnpm sbom
+      - name: Start sandbox PostgreSQL
+        run: docker compose up -d --wait
+      - name: Smoke health and readiness
+        run: pnpm smoke
+      - name: Browser tests
+        run: pnpm exec playwright install --with-deps chromium && pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence
+          path: |
+            artifacts/
+            test-results/
+          if-no-files-found: ignore
+      - name: Stop local services
+        if: always()
+        run: docker compose down -v

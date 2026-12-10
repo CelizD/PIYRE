@@ -1,0 +1,21 @@
+{
+  "name": "@piyre/customer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3100 --hostname 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "next start --port 3100 --hostname 127.0.0.1"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@piyre/config": "workspace:*",
+    "@piyre/observability": "workspace:*",
+    "@piyre/ui": "workspace:*",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/postcss": "4.3.5"
+  }
+}
