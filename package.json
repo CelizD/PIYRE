@@ -29,6 +29,7 @@
     "db:test:jobs": "tsx packages/db/src/jobs-check.ts",
     "db:test:finance": "tsx packages/db/src/finance-check.ts",
     "db:test:atomicity": "tsx packages/db/src/atomicity-check.ts",
+    "db:test:identity": "tsx packages/db/src/identity-check.ts",
     "db:jobs:once": "tsx packages/db/src/jobs-once.ts"
   },
   "devDependencies": {

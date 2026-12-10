@@ -1,0 +1,9 @@
+# F03.01 — Identidad sandbox
+
+ADR-006: IdP gestionado, Supabase Auth candidato. Adaptador server-side OTP email/SMS (registro y login explícitos), invitado con captcha, verificación de sesión mediante GET /auth/v1/user. No se confía en user_metadata, JWT decodificado, respuesta signup ni datos del body. HTTPS a proyecto Supabase permitido, publishable key únicamente, timeout, redirects bloqueados, errores redactados. Código OTP de 6 dígitos requiere plantilla y política del proveedor compatible. No guardar tokens en DB/logs. No endpoint público aún.
+
+La identidad se deriva issuer+subject, SHA256, no correo. Contacto pseudonimizado con HMAC por identidad y pepper de 32 bytes mínimo; rotación requiere transición controlada. Transacción de persistencia reutiliza user único, confirma contacto solo con evidencia IdP, invalida referencias previas, rechaza suspendidos/no verificados y no concede membresías ni principals. Invitado que se convierte conservando subject mantiene ID; no fusiona cuentas por email. Vinculación efectiva del invitado a cuenta usando API del IdP, sesión/borrado/recuperación, RLS bridge y rol de servicio mínimo quedan pendientes; no se simula MFA.
+
+CI: adapter HTTP contract con transporte controlado, negativos, 20 altas concurrentes SQL y persistencia con fixture; regresiones completas. PostgreSQL existente sin migraciones nuevas. Pruebas no acreditan entrega real email/SMS, CAPTCHA configurado, vinculación guest real, ni IdP alojado. No se encontró proyecto PIYRE en cuenta conectada; no reutilizar proyectos de otros productos. Antes de exponer API, configurar proyecto dedicado, confirmación habilitada, plantilla OTP, CAPTCHA, límites, secretos server-side y rol limitado; ejecutar flujos reales en sandbox. F03.02 sesiones/MFA; F03.03 puente y RBAC; F03.04 hardening. No activar dinero real.
+
+Referencias: https://supabase.com/docs/guides/auth/users y https://supabase.com/docs/guides/auth/auth-email-passwordless.
