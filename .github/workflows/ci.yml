@@ -46,6 +46,8 @@ jobs:
         run: pnpm db:test:jobs
       - name: F02.05 AT-032 AT-036 financial persistence
         run: pnpm db:test:finance
+      - name: F02.06 sandbox financial atomicity
+        run: pnpm db:test:atomicity
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
