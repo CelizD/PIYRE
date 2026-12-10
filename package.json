@@ -21,7 +21,15 @@
     "audit": "pnpm audit --audit-level high",
     "sbom": "node scripts/sbom.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm security:scan && pnpm build"
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm security:scan && pnpm build",
+    "db:migrate": "tsx packages/db/src/migrate-cli.ts",
+    "db:test:migrations": "tsx packages/db/src/migration-check.ts",
+    "db:test:rls": "tsx packages/db/src/rls-check.ts",
+    "db:test:concurrency": "tsx packages/db/src/concurrency-check.ts",
+    "db:test:jobs": "tsx packages/db/src/jobs-check.ts",
+    "db:test:finance": "tsx packages/db/src/finance-check.ts",
+    "db:test:atomicity": "tsx packages/db/src/atomicity-check.ts",
+    "db:jobs:once": "tsx packages/db/src/jobs-once.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",
