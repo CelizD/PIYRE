@@ -50,6 +50,8 @@ jobs:
         run: pnpm db:test:atomicity
       - name: F02.07 backup restore catalog and query plans
         run: bash scripts/f02-restore.sh
+      - name: F03.01 identity persistence
+        run: pnpm db:test:identity
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
