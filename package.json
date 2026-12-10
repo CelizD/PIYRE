@@ -23,7 +23,8 @@
     "smoke": "node scripts/smoke.mjs",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm security:scan && pnpm build",
     "db:migrate": "tsx packages/db/src/migrate-cli.ts",
-    "db:test:migrations": "tsx packages/db/src/migration-check.ts"
+    "db:test:migrations": "tsx packages/db/src/migration-check.ts",
+    "db:test:rls": "tsx packages/db/src/rls-check.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",

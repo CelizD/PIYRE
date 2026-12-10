@@ -9,13 +9,14 @@ for (const [label, url] of [
   ['upgrade F01 fixture', upgrade],
   ['empty database', blank.toString()],
 ] as const) {
-  assert.equal(await migrate(url), 4);
+  assert.equal(await migrate(url, '0004_ledger_operations.sql'), 4);
+  assert.equal(await migrate(url), 1);
   assert.equal(await migrate(url), 0);
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   const c = await pool.connect();
   try {
     const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
-    assert.equal(meta.rowCount, 4);
+    assert.equal(meta.rowCount, 5);
     const fixture = await c.query("SELECT to_regclass('sandbox_fixture.marker') AS marker");
     if (label === 'upgrade F01 fixture') {
       assert.ok(fixture.rows[0]?.marker);
@@ -107,7 +108,7 @@ for (const [label, url] of [
       '23514',
     );
     await c.query('ROLLBACK');
-    console.log('PASS', label, '4 migrations, replay, fixture, RLS flag, FK/checks, journal');
+    console.log('PASS', label, '5 migrations, replay, fixture, RLS flag, FK/checks, journal');
   } finally {
     await c.query('ROLLBACK');
     c.release();

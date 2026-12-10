@@ -38,6 +38,8 @@ jobs:
         run: |
           docker compose exec -T postgres createdb -U piyre_local piyre_sandbox_empty
           pnpm db:test:migrations
+      - name: F02.02 AT-010 real login RLS
+        run: pnpm db:test:rls
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests

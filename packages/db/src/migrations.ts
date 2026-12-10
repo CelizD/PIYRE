@@ -17,14 +17,16 @@ export function sandboxDatabaseUrl(env: Record<string, string | undefined> = pro
   return url;
 }
 
-export async function migrate(connectionString: string): Promise<number> {
+export async function migrate(connectionString: string, through?: string): Promise<number> {
   sandboxDatabaseUrl({ ...process.env, DATABASE_URL: connectionString });
   const directory = new URL('../migrations/', import.meta.url);
   const files = (await readdir(directory)).sort();
   if (!files.length || files.some((f) => !/^\d{4}_[a-z_]+\.sql$/.test(f)))
     throw new Error('Unexpected migration filename');
+  const cutoff = through === undefined ? files.length : files.indexOf(through) + 1;
+  if (cutoff === 0) throw new Error('Unknown migration target');
   const migrations = await Promise.all(
-    files.map(async (name) => {
+    files.slice(0, cutoff).map(async (name) => {
       const sql = await readFile(new URL(name, directory), 'utf8');
       return { name, sql, digest: createHash('sha256').update(sql).digest('hex') };
     }),
