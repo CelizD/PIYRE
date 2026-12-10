@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import { migrate, sandboxDatabaseUrl } from './migrations';
+
+const upgrade = sandboxDatabaseUrl();
+const blank = new URL(upgrade);
+blank.pathname = '/piyre_sandbox_empty';
+for (const [label, url] of [
+  ['upgrade F01 fixture', upgrade],
+  ['empty database', blank.toString()],
+] as const) {
+  assert.equal(await migrate(url), 4);
+  assert.equal(await migrate(url), 0);
+  const pool = new pg.Pool({ connectionString: url, max: 1 });
+  const c = await pool.connect();
+  try {
+    const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
+    assert.equal(meta.rowCount, 4);
+    const fixture = await c.query("SELECT to_regclass('sandbox_fixture.marker') AS marker");
+    if (label === 'upgrade F01 fixture') {
+      assert.ok(fixture.rows[0]?.marker);
+      const data = await c.query('SELECT description FROM sandbox_fixture.marker WHERE id=1');
+      assert.equal(data.rows[0]?.description, 'synthetic fixture');
+    } else assert.equal(fixture.rows[0]?.marker, null);
+    const rls = await c.query(
+      "SELECT count(*)::int AS total, count(*) FILTER (WHERE rowsecurity)::int AS protected FROM pg_tables WHERE schemaname='piyre'",
+    );
+    assert.ok(rls.rows[0].total >= 35);
+    assert.equal(rls.rows[0].total, rls.rows[0].protected);
+    await c.query('BEGIN');
+    const insert = async (sql: string, values: unknown[] = []) =>
+      (await c.query<{ id: string }>(sql + ' RETURNING id', values)).rows[0]!.id;
+    const reject = async (sql: string, values: unknown[], code: string) => {
+      await c.query('SAVEPOINT negative');
+      await assert.rejects(c.query(sql, values), (err: unknown) => {
+        return typeof err === 'object' && err !== null && 'code' in err && err.code === code;
+      });
+      await c.query('ROLLBACK TO SAVEPOINT negative');
+      await c.query('RELEASE SAVEPOINT negative');
+    };
+    const a = await insert("INSERT INTO piyre.tenants(name) VALUES('synthetic A')");
+    const b = await insert("INSERT INTO piyre.tenants(name) VALUES('synthetic B')");
+    const branch = await insert("INSERT INTO piyre.branches(tenant_id,name) VALUES($1,'A')", [a]);
+    const other = await insert("INSERT INTO piyre.branches(tenant_id,name) VALUES($1,'B')", [b]);
+    const product = await insert(
+      "INSERT INTO piyre.products(tenant_id,name) VALUES($1,'fixture')",
+      [a],
+    );
+    const variant = await insert(
+      "INSERT INTO piyre.variants(tenant_id,product_id,sku) VALUES($1,$2,'fixture')",
+      [a, product],
+    );
+    await reject(
+      "INSERT INTO piyre.variants(tenant_id,product_id,sku) VALUES($1,$2,'cross')",
+      [b, product],
+      '23503',
+    );
+    await reject(
+      'INSERT INTO piyre.stock_balances(tenant_id,branch_id,variant_id,on_hand,reserved) VALUES($1,$2,$3,1,2)',
+      [a, branch, variant],
+      '23514',
+    );
+    await reject(
+      'INSERT INTO piyre.stock_balances(tenant_id,branch_id,variant_id,on_hand) VALUES($1,$2,$3,1)',
+      [a, other, variant],
+      '23503',
+    );
+    await c.query(
+      'INSERT INTO piyre.stock_balances(tenant_id,branch_id,variant_id,on_hand) VALUES($1,$2,$3,1)',
+      [a, branch, variant],
+    );
+    await reject(
+      "INSERT INTO piyre.pickup_slots(tenant_id,branch_id,start_at,end_at,capacity,reserved,booked) VALUES($1,$2,now(),now()+interval '1 hour',1,1,1)",
+      [a, branch],
+      '23514',
+    );
+    const debit = await insert(
+      "INSERT INTO piyre.ledger_accounts(tenant_id,code,currency) VALUES($1,'debit','MXN')",
+      [a],
+    );
+    const credit = await insert(
+      "INSERT INTO piyre.ledger_accounts(tenant_id,code,currency) VALUES($1,'credit','MXN')",
+      [a],
+    );
+    const entry = await insert(
+      "INSERT INTO piyre.journal_entries(tenant_id,currency,source_domain,source_event) VALUES($1,'MXN','test','event')",
+      [a],
+    );
+    await c.query(
+      "INSERT INTO piyre.journal_lines(tenant_id,entry_id,line_no,account_id,currency,debit_minor,credit_minor) VALUES($1,$2,1,$3,'MXN',100,0),($1,$2,2,$4,'MXN',0,100)",
+      [a, entry, debit, credit],
+    );
+    await c.query('SET CONSTRAINTS ALL IMMEDIATE');
+    await reject(
+      "UPDATE piyre.journal_entries SET source_event='changed' WHERE tenant_id=$1 AND id=$2",
+      [a, entry],
+      '55000',
+    );
+    await reject(
+      "INSERT INTO piyre.journal_entries(tenant_id,currency,source_domain,source_event) VALUES($1,'MXN','test','event')",
+      [a],
+      '23505',
+    );
+    await reject(
+      "INSERT INTO piyre.journal_entries(tenant_id,currency,source_domain,source_event) VALUES($1,'MXN','test','empty')",
+      [a],
+      '23514',
+    );
+    await c.query('ROLLBACK');
+    console.log('PASS', label, '4 migrations, replay, fixture, RLS flag, FK/checks, journal');
+  } finally {
+    await c.query('ROLLBACK');
+    c.release();
+    await pool.end();
+  }
+}

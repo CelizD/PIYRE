@@ -34,6 +34,10 @@ jobs:
       - run: pnpm sbom
       - name: Start sandbox PostgreSQL
         run: docker compose up -d --wait
+      - name: F02.01 clean and upgrade migrations
+        run: |
+          docker compose exec -T postgres createdb -U piyre_local piyre_sandbox_empty
+          pnpm db:test:migrations
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
