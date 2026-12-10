@@ -215,16 +215,70 @@ try {
   await count(anon, 'SELECT product_id FROM piyre.published_catalog WHERE product_id=$1', [pa]);
   await deny(anon, 'SELECT * FROM piyre.products');
   await deny(anon, 'SELECT * FROM piyre.order_amounts');
+  for (const [t, actor] of [
+    [a, ownerId],
+    [b, otherId],
+  ]) {
+    await admin.query(
+      `INSERT INTO piyre.payout_policies(tenant_id,version,currency,scope,minimum_minor,maximum_minor,daily_limit_minor,fee_rule,hold_rule,max_holding_duration,schedule,cutoff,effective_at,approval_ref)
+      VALUES($1,1,'MXN','SANDBOX',1,100000,200000,'{}','{}','1 day','{}','12:00',now(),'synthetic')`,
+      [t],
+    );
+    const profile = await insert(
+      `INSERT INTO piyre.merchant_payment_profiles(tenant_id,currency,legal_entity_ref,provider,environment,provider_account_ref,verification_status,policy_version)
+      VALUES($1,'MXN','test','fake','sandbox',$2,'VERIFIED',1)`,
+      [t, t],
+    );
+    await admin.query(
+      "INSERT INTO piyre.balance_projection(tenant_id,profile_id,currency) VALUES($1,$2,'MXN')",
+      [t, profile],
+    );
+    const dest = await insert(
+      `INSERT INTO piyre.payout_destinations(tenant_id,profile_id,currency,version,provider_destination_ref,bank_label,last4,ownership_status,status)
+      VALUES($1,$2,'MXN',1,'opaque','Synthetic','1234','PENDING','PENDING')`,
+      [t, profile],
+    );
+    await admin.query(
+      `INSERT INTO piyre.payout_requests(tenant_id,profile_id,currency,destination_id,destination_version,policy_version,amount_minor,fee_minor,debit_minor,net_minor,mode,status,idempotency_key,request_hash,requested_by,authorized_at,due_at)
+      VALUES($1,$2,'MXN',$3,1,1,100,5,105,100,'MANUAL','REQUESTED','synthetic',repeat('a',64),$4,now(),now())`,
+      [t, profile, dest, actor],
+    );
+  }
+  for (const c of [owner, finance]) {
+    await count(c, 'SELECT profile_id FROM piyre.balance_projection WHERE tenant_id=$1', [a], 1);
+    await count(c, 'SELECT profile_id FROM piyre.balance_projection WHERE tenant_id=$1', [b]);
+    await count(c, 'SELECT last4 FROM piyre.payout_destinations WHERE tenant_id=$1', [a], 1);
+    await count(c, 'SELECT last4 FROM piyre.payout_destinations WHERE tenant_id=$1', [b]);
+    await count(c, 'SELECT amount_minor FROM piyre.payout_requests WHERE tenant_id=$1', [a], 1);
+    await deny(c, 'SELECT provider_destination_ref FROM piyre.payout_destinations');
+    await deny(c, 'SELECT provider_account_ref FROM piyre.merchant_payment_profiles');
+    await deny(c, 'SELECT provider_ref FROM piyre.payout_requests');
+    await deny(c, 'UPDATE piyre.balance_projection SET available_minor=100');
+    await deny(c, "UPDATE piyre.payout_requests SET status='PAID'");
+    await deny(c, 'DELETE FROM piyre.payout_requests');
+    await deny(c, 'SELECT * FROM piyre.balance_rebuild');
+  }
+  for (const c of [prep, manager, buyer, revoked, unmapped, other]) {
+    await count(c, 'SELECT profile_id FROM piyre.balance_projection WHERE tenant_id=$1', [a]);
+    await count(c, 'SELECT amount_minor FROM piyre.payout_requests WHERE tenant_id=$1', [a]);
+    await deny(c, "UPDATE piyre.payout_requests SET status='RESERVED'");
+  }
+  await deny(anon, 'SELECT * FROM piyre.balance_projection');
+  await deny(finance, 'SELECT * FROM piyre.payout_attempts');
+  await deny(finance, 'SELECT * FROM piyre.payout_events');
+  console.log(
+    'PASS AT-032 database boundary: masked destinations, finance-only scoped reads, no direct writes or sensitive refs',
+  );
   await admin.query("UPDATE piyre.users SET status='SUSPENDED' WHERE id=$1", [ownerId]);
   await count(owner, 'SELECT id FROM piyre.products WHERE tenant_id=$1', [a]);
   await deny(owner, "INSERT INTO piyre.products(tenant_id,name) VALUES($1,'suspended')", [a]);
   const coverage = await admin.query(
     "SELECT count(*)::int AS total,count(*) FILTER(WHERE rowsecurity)::int AS secured FROM pg_tables WHERE schemaname='piyre'",
   );
-  assert.equal(coverage.rows[0].total, 46);
-  assert.equal(coverage.rows[0].secured, 46);
+  assert.equal(coverage.rows[0].total, 63);
+  assert.equal(coverage.rows[0].secured, 63);
   console.log(
-    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 46/46',
+    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 63/63',
   );
 } finally {
   await Promise.all(clients.map((c) => c.end()));

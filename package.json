@@ -27,6 +27,7 @@
     "db:test:rls": "tsx packages/db/src/rls-check.ts",
     "db:test:concurrency": "tsx packages/db/src/concurrency-check.ts",
     "db:test:jobs": "tsx packages/db/src/jobs-check.ts",
+    "db:test:finance": "tsx packages/db/src/finance-check.ts",
     "db:jobs:once": "tsx packages/db/src/jobs-once.ts"
   },
   "devDependencies": {

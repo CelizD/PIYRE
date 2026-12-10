@@ -44,6 +44,8 @@ jobs:
         run: pnpm db:test:concurrency
       - name: F02.04 durable jobs and audit
         run: pnpm db:test:jobs
+      - name: F02.05 AT-032 AT-036 financial persistence
+        run: pnpm db:test:finance
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
