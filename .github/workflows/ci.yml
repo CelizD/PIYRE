@@ -42,6 +42,8 @@ jobs:
         run: pnpm db:test:rls
       - name: F02.03 AT-001 AT-002 AT-003 PostgreSQL concurrency
         run: pnpm db:test:concurrency
+      - name: F02.04 durable jobs and audit
+        run: pnpm db:test:jobs
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
