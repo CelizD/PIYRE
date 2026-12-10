@@ -1,0 +1,13 @@
+node_modules/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+artifacts/
+docs/baseline/
+**/next-env.d.ts
