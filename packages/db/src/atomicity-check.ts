@@ -172,6 +172,11 @@ try {
   );
   assert.equal(lots.rows[0].n, '7000');
   console.log('PASS AT-029: partial hold, parallel release/refund, replay, projection and lots');
+  // Leave a committed in-flight review for the subsequent restore drill.
+  const open = await req();
+  await reserve(open);
+  await check('1000', '0', '6000');
+  console.log('PASS restore fixture: committed payout in review, no dispatch');
 } finally {
   await pool.end();
 }
