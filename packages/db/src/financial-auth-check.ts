@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import pg from 'pg';
 import { sandboxDatabaseUrl } from './migrations';
 import { SupabaseIdentityProvider } from '../../auth/src/index';
@@ -197,6 +197,26 @@ try {
   await step(requester, i);
   await assert.rejects(gateway.execute(requester.bearer, intent(another, 'REQUEST'), hash));
   await assert.rejects(gateway.execute(requester.bearer, i, 'b'.repeat(64)));
+  const probe = await broker.connect();
+  try {
+    await probe.query('BEGIN');
+    const proof = await provider.inspectSession(requester.bearer);
+    await probe.query('SELECT piyre_authz.bind_request($1,$2,$3)', [
+      proof.subject,
+      proof.sessionRef,
+      createHash('sha256').update(requester.bearer).digest('hex'),
+    ]);
+    await probe.query('SELECT piyre_authz.request_financial_payout($1,$2,$3,$4,$5)', [
+      t,
+      p,
+      r,
+      1,
+      hash,
+    ]);
+  } finally {
+    await probe.query('ROLLBACK');
+    probe.release();
+  }
   const race = await Promise.allSettled(
     Array.from({ length: 8 }, () => gateway.execute(requester.bearer, i, hash)),
   );
