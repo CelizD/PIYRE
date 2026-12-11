@@ -1,3 +1,4 @@
+import { validateIntent, type FinancialIntent } from './financial-authorization';
 import type pg from 'pg';
 import {
   IdentityError,
@@ -152,6 +153,33 @@ export class SessionRegistry {
     return this.rotate(bearer, undefined, () =>
       this.provider.verifyTotp(bearer, factor, challenge, code),
     );
+  }
+
+  /** TOTP verification for the exact immutable intent; ordinary AAL2/refresh never stamps it. */
+  async verifyFinancialMfa(
+    bearer: string,
+    factor: string,
+    challenge: string,
+    code: string,
+    intent: FinancialIntent,
+  ): Promise<IdentitySession> {
+    validateIntent(intent);
+    const issued = await this.verifyMfa(bearer, factor, challenge, code);
+    const proof = await this.provider.inspectSession(issued.accessToken);
+    requireMfa(proof);
+    await this.transaction(proof.subject, async (c, user) => {
+      await this.current(c, user, proof, issued.accessToken);
+      await c.query('SELECT piyre_authz.record_financial_stepup($1,$2,$3,$4,$5,$6,$7)', [
+        proof.sessionRef,
+        tokenDigest(issued.accessToken),
+        intent.tenant,
+        intent.profile,
+        intent.resource,
+        intent.version,
+        intent.purpose,
+      ]);
+    });
+    return issued;
   }
 
   async revoke(bearer: string, scope: 'local' | 'global', recovery = false): Promise<void> {
