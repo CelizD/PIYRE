@@ -4,7 +4,7 @@ set -euo pipefail
 [[ "${PIYRE_MODE:-}" == sandbox && "${COLLECTION_LIVE:-}" == false && "${PAYOUT_LIVE:-}" == false ]]
 [[ "${DATABASE_URL:-}" == postgresql://piyre_local:piyre_local_only@127.0.0.1:55432/piyre_sandbox ]]
 mkdir -p artifacts/f02
-sha256sum -c docs/F02_MIGRATIONS.sha256 | tee artifacts/f02/migrations.txt
+sha256sum -c docs/F03_MIGRATIONS.sha256 | tee artifacts/f02/migrations.txt
 dump=$(mktemp)
 created=false
 cleanup() {

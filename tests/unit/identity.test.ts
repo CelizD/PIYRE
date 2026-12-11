@@ -107,4 +107,37 @@ describe('managed identity boundary', () => {
     const { adapter } = make();
     await expect(adapter.authenticate('bad\nheader')).rejects.toThrow('DENIED');
   });
+
+  it('links guest contact using authenticated PUT and verifies same subject', async () => {
+    const { adapter, transport } = make();
+    transport.mockResolvedValueOnce(Response.json({ ...user, is_anonymous: true }));
+    transport.mockResolvedValueOnce(Response.json({}));
+    await adapter.requestGuestLink('guest-fixture', { kind: 'EMAIL', value: user.email });
+    expect(transport.mock.calls[1]?.[1]).toMatchObject({
+      method: 'PUT',
+      headers: { Authorization: 'Bearer guest-fixture' },
+    });
+    transport.mockResolvedValueOnce(Response.json({ ...user, is_anonymous: true }));
+    transport.mockResolvedValueOnce(
+      Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh' }),
+    );
+    await expect(
+      adapter.verifyGuestLink('guest-fixture', { kind: 'EMAIL', value: user.email }, '123456'),
+    ).resolves.toMatchObject({ identity: { guest: false } });
+  });
+  it('denies linking to another subject or to an existing permanent account', async () => {
+    const { adapter, transport } = make();
+    await expect(
+      adapter.requestGuestLink('fixture', { kind: 'EMAIL', value: user.email }),
+    ).rejects.toThrow('DENIED');
+    transport.mockResolvedValueOnce(
+      Response.json({ ...user, is_anonymous: true, id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }),
+    );
+    transport.mockResolvedValueOnce(
+      Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh' }),
+    );
+    await expect(
+      adapter.verifyGuestLink('fixture', { kind: 'EMAIL', value: user.email }, '123456'),
+    ).rejects.toThrow('DENIED');
+  });
 });

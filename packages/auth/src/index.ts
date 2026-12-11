@@ -1,7 +1,8 @@
 import { createHash, createHmac } from 'node:crypto';
+import { authenticatedClaims, requireMfa, type SessionProof } from './session';
 
 export const moduleDescription = 'Identidad gestionada; sin autorización implícita';
-type Contact = { kind: 'EMAIL' | 'PHONE'; value: string };
+export type Contact = { kind: 'EMAIL' | 'PHONE'; value: string };
 export type VerifiedIdentity = Readonly<{
   subject: string;
   guest: boolean;
@@ -84,6 +85,7 @@ export class SupabaseIdentityProvider implements IdentityProvider {
     path: string,
     body?: Record<string, unknown>,
     token?: string,
+    method?: 'PUT' | 'DELETE',
   ): Promise<unknown> {
     const headers: Record<string, string> = {
       apikey: this.publishableKey,
@@ -92,7 +94,7 @@ export class SupabaseIdentityProvider implements IdentityProvider {
     if (token !== undefined) headers.Authorization = 'Bearer ' + opaque(token);
     try {
       const response = await this.transport(new URL(path, this.endpoint), {
-        method: body === undefined ? 'GET' : 'POST',
+        method: method ?? (body === undefined ? 'GET' : 'POST'),
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         redirect: 'error',
@@ -103,7 +105,7 @@ export class SupabaseIdentityProvider implements IdentityProvider {
         throw new IdentityError(
           response.status === 429 || response.status >= 500 ? 'UNAVAILABLE' : 'DENIED',
         );
-      return await response.json();
+      return response.status === 204 ? null : await response.json();
     } catch (e) {
       if (e instanceof IdentityError) throw e;
       throw new IdentityError('UNAVAILABLE');
@@ -149,6 +151,135 @@ export class SupabaseIdentityProvider implements IdentityProvider {
     if (!result.identity.guest) throw new IdentityError('DENIED');
     return result;
   }
+  /** Request linking a verified contact to the current anonymous identity.
+   * The provider, not PIYRE, sends and verifies the challenge.
+   */
+  async requestGuestLink(accessToken: string, input: Contact): Promise<void> {
+    const c = contact(input);
+    const current = await this.authenticate(accessToken);
+    if (!current.guest) throw new IdentityError('DENIED');
+    await this.request('user', { [c.kind.toLowerCase()]: c.value }, accessToken, 'PUT');
+  }
+
+  async verifyGuestLink(
+    accessToken: string,
+    input: Contact,
+    code: string,
+  ): Promise<IdentitySession> {
+    const c = contact(input);
+    if (!/^\d{6}$/.test(code)) throw new IdentityError('INVALID');
+    const before = await this.authenticate(accessToken);
+    if (!before.guest) throw new IdentityError('DENIED');
+    const result = await this.session(
+      await this.request(
+        'verify',
+        {
+          [c.kind.toLowerCase()]: c.value,
+          token: code,
+          type: c.kind === 'EMAIL' ? 'email_change' : 'phone_change',
+        },
+        accessToken,
+      ),
+    );
+    if (
+      result.identity.guest ||
+      result.identity.subject !== before.subject ||
+      !result.identity.contacts.some(
+        (x) => x.kind === c.kind && x.ref === this.contactRef(before.subject, c),
+      )
+    ) {
+      throw new IdentityError('DENIED');
+    }
+    return result;
+  }
+
+  /** Provider validates the exact bearer before using its signed session claims. */
+  async inspectSession(accessToken: string): Promise<SessionProof> {
+    return authenticatedClaims(accessToken, await this.authenticate(accessToken), this.issuer);
+  }
+
+  async refreshSession(refreshToken: string, before: SessionProof): Promise<IdentitySession> {
+    const result = await this.session(
+      await this.request('token?grant_type=refresh_token', {
+        refresh_token: opaque(refreshToken),
+      }),
+    );
+    const after = await this.inspectSession(result.accessToken);
+    if (
+      after.subject !== before.subject ||
+      after.sessionRef !== before.sessionRef ||
+      after.assurance !== before.assurance ||
+      after.guest !== before.guest ||
+      result.refreshToken === refreshToken
+    )
+      throw new IdentityError('DENIED');
+    return result;
+  }
+
+  async signOut(accessToken: string, scope: 'local' | 'global'): Promise<void> {
+    if (scope !== 'local' && scope !== 'global') throw new IdentityError('INVALID');
+    await this.inspectSession(accessToken);
+    await this.request('logout?scope=' + scope, {}, accessToken);
+  }
+
+  async enrollTotp(accessToken: string): Promise<{ factorId: string; uri: string }> {
+    const proof = await this.inspectSession(accessToken);
+    if (proof.guest) throw new IdentityError('DENIED');
+    const user = object(await this.request('user', undefined, accessToken));
+    if (!Array.isArray(user.factors)) throw new IdentityError('DENIED');
+    // Adding a factor to an account with an existing factor requires AAL2.
+    if (user.factors.some((f) => object(f).status === 'verified')) requireMfa(proof);
+    const data = object(await this.request('factors', { factor_type: 'totp' }, accessToken));
+    const uri = object(data.totp).uri;
+    if (typeof uri !== 'string' || !uri.startsWith('otpauth://totp/') || uri.length > 4096)
+      throw new IdentityError('DENIED');
+    return { factorId: this.factorId(data.id), uri };
+  }
+
+  private factorId(id: unknown): string {
+    if (
+      typeof id !== 'string' ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)
+    )
+      throw new IdentityError('INVALID');
+    return id;
+  }
+
+  async challengeTotp(accessToken: string, factorId: string): Promise<string> {
+    const proof = await this.inspectSession(accessToken);
+    if (proof.guest) throw new IdentityError('DENIED');
+    const data = object(
+      await this.request('factors/' + this.factorId(factorId) + '/challenge', {}, accessToken),
+    );
+    return this.factorId(data.id);
+  }
+
+  async verifyTotp(
+    accessToken: string,
+    factorId: string,
+    challengeId: string,
+    code: string,
+  ): Promise<IdentitySession> {
+    if (!/^\d{6}$/.test(code)) throw new IdentityError('INVALID');
+    const before = await this.inspectSession(accessToken);
+    if (before.guest) throw new IdentityError('DENIED');
+    const result = await this.session(
+      await this.request(
+        'factors/' + this.factorId(factorId) + '/verify',
+        {
+          challenge_id: this.factorId(challengeId),
+          code,
+        },
+        accessToken,
+      ),
+    );
+    const after = await this.inspectSession(result.accessToken);
+    requireMfa(after);
+    if (after.subject !== before.subject || after.sessionRef !== before.sessionRef)
+      throw new IdentityError('DENIED');
+    return result;
+  }
+
   private async session(raw: unknown): Promise<IdentitySession> {
     const data = object(raw);
     const accessToken = opaque(data.access_token);
