@@ -83,6 +83,10 @@ try {
     [t],
   );
   const user = await insert('INSERT INTO piyre.users(auth_subject) VALUES($1)', ['jobs-' + suffix]);
+  await admin.query(
+    "INSERT INTO piyre.merchant_onboarding(tenant_id,applicant_id,registration_key,display_name,status) VALUES($1,$2,gen_random_uuid(),'jobs test','APPROVED')",
+    [t, user],
+  );
   const buyer = await login('buyer', 'piyre_actor', user);
   const p = await insert(
     "INSERT INTO piyre.products(tenant_id,name,status) VALUES($1,'jobs','PUBLISHED')",
