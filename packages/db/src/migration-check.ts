@@ -19,13 +19,14 @@ for (const [label, url] of [
   assert.equal(await migrate(url, '0011_authorization_bridge.sql'), 1);
   assert.equal(await migrate(url, '0012_http_rate_limits.sql'), 1);
   assert.equal(await migrate(url, '0013_financial_authorization.sql'), 1);
+  assert.equal(await migrate(url, '0014_merchant_onboarding.sql'), 1);
   assert.equal(await migrate(url), 1);
   assert.equal(await migrate(url), 0);
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   const c = await pool.connect();
   try {
     const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
-    assert.equal(meta.rowCount, 14);
+    assert.equal(meta.rowCount, 15);
     const fixture = await c.query("SELECT to_regclass('sandbox_fixture.marker') AS marker");
     if (label === 'upgrade F01 fixture') {
       assert.ok(fixture.rows[0]?.marker);
@@ -117,7 +118,7 @@ for (const [label, url] of [
       '23514',
     );
     await c.query('ROLLBACK');
-    console.log('PASS', label, '14 migrations, replay, fixture, RLS flag, FK/checks, journal');
+    console.log('PASS', label, '15 migrations, replay, fixture, RLS flag, FK/checks, journal');
   } finally {
     await c.query('ROLLBACK');
     c.release();
