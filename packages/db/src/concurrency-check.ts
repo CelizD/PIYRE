@@ -62,6 +62,10 @@ try {
   const other = await insert('INSERT INTO piyre.users(auth_subject) VALUES($1)', [
     'other-' + suffix,
   ]);
+  await admin.query(
+    "INSERT INTO piyre.merchant_onboarding(tenant_id,applicant_id,registration_key,display_name,status) VALUES($1,$2,gen_random_uuid(),'concurrency test','APPROVED')",
+    [t, user],
+  );
   const buyer = await login('buyer', 'piyre_actor', user);
   const stranger = await login('stranger', 'piyre_actor', other);
   const worker = await login('worker', 'piyre_reservation_worker');
@@ -145,14 +149,30 @@ try {
   const last = await variant('last', 1);
   const manySlots = await slot(50);
   const r1 = await race(manySlots, last);
-  assert.deepEqual(await balance(last), { on_hand: 1, reserved: 1, version: '2' });
-  assert.deepEqual(await capacity(manySlots), { capacity: 50, reserved: 1, booked: 0 });
+  assert.deepEqual(await balance(last), {
+    on_hand: 1,
+    reserved: 1,
+    version: '2',
+  });
+  assert.deepEqual(await capacity(manySlots), {
+    capacity: 50,
+    reserved: 1,
+    booked: 0,
+  });
   console.log('PASS AT-001: 50 parallel last-unit requests, exactly 1 success');
   const many = await variant('many', 50);
   const lastSlot = await slot(1);
   const r2 = await race(lastSlot, many);
-  assert.deepEqual(await balance(many), { on_hand: 50, reserved: 1, version: '2' });
-  assert.deepEqual(await capacity(lastSlot), { capacity: 1, reserved: 1, booked: 0 });
+  assert.deepEqual(await balance(many), {
+    on_hand: 50,
+    reserved: 1,
+    version: '2',
+  });
+  assert.deepEqual(await capacity(lastSlot), {
+    capacity: 1,
+    reserved: 1,
+    booked: 0,
+  });
   console.log(
     'PASS AT-002: 50 parallel last-slot requests, exactly 1 success; failed stock updates rolled back',
   );
@@ -174,8 +194,16 @@ try {
   const terminal = await Promise.all([release(r1), expire(r1), release(r1), expire(r1)]);
   assert.ok(terminal.every((x) => x === terminal[0]));
   assert.ok(['EXPIRED', 'RELEASED'].includes(terminal[0]!));
-  assert.deepEqual(await balance(last), { on_hand: 1, reserved: 0, version: '3' });
-  assert.deepEqual(await capacity(manySlots), { capacity: 50, reserved: 0, booked: 0 });
+  assert.deepEqual(await balance(last), {
+    on_hand: 1,
+    reserved: 0,
+    version: '3',
+  });
+  assert.deepEqual(await capacity(manySlots), {
+    capacity: 50,
+    reserved: 0,
+    booked: 0,
+  });
   const movement = await admin.query(
     'SELECT count(*)::int AS n FROM piyre.stock_movements WHERE tenant_id=$1 AND source_ref=$2',
     [t, r1 + ':TERMINAL'],
@@ -213,8 +241,16 @@ try {
   );
   assert.equal(consumed.rows[0].status, 'CONSUMED');
   assert.equal(await release(r2), 'CONSUMED');
-  assert.deepEqual(await balance(many), { on_hand: 49, reserved: 0, version: '3' });
-  assert.deepEqual(await capacity(lastSlot), { capacity: 1, reserved: 0, booked: 1 });
+  assert.deepEqual(await balance(many), {
+    on_hand: 49,
+    reserved: 0,
+    version: '3',
+  });
+  assert.deepEqual(await capacity(lastSlot), {
+    capacity: 1,
+    reserved: 0,
+    booked: 1,
+  });
   const noBad = await admin.query(
     'SELECT count(*)::int AS n FROM piyre.stock_balances WHERE reserved<0 OR on_hand<reserved',
   );

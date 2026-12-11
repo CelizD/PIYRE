@@ -93,6 +93,10 @@ try {
       'INSERT INTO piyre.branch_grants(tenant_id,branch_id,user_id,role) VALUES($1,$2,$3,$4)',
       [a, a1, id, role],
     );
+  await admin.query(
+    "INSERT INTO piyre.merchant_onboarding(tenant_id,applicant_id,registration_key,display_name,status) VALUES($1,$2,gen_random_uuid(),'AT010 A','APPROVED')",
+    [a, ownerId],
+  );
   const pa = await insert("INSERT INTO piyre.products(tenant_id,name) VALUES($1,'draft A')", [a]);
   const pb = await insert("INSERT INTO piyre.products(tenant_id,name) VALUES($1,'draft B')", [b]);
   const published = await insert(
@@ -275,10 +279,10 @@ try {
   const coverage = await admin.query(
     "SELECT count(*)::int AS total,count(*) FILTER(WHERE rowsecurity)::int AS secured FROM pg_tables WHERE schemaname='piyre'",
   );
-  assert.equal(coverage.rows[0].total, 71);
-  assert.equal(coverage.rows[0].secured, 71);
+  assert.equal(coverage.rows[0].total, 72);
+  assert.equal(coverage.rows[0].secured, 72);
   console.log(
-    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 71/71',
+    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 72/72',
   );
 } finally {
   await Promise.all(clients.map((c) => c.end()));
