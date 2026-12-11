@@ -26,7 +26,6 @@
 
 No se declara cierre formal ni se autoriza uso real. F04 está preparada a nivel de planificación; el inicio formal depende de la aceptación del gate o de una desviación de sandbox documentada y aprobada por el propietario, sin eliminar requisitos de producción.
 
-
 ## Resolución posterior
 
 El 2026-12-11 el propietario autorizó el cierre exclusivamente para sandbox. Consultar [acta formal](F03_ACTA_CIERRE_FORMAL.md) y CI del PR #10; este documento conserva la evaluación histórica.
