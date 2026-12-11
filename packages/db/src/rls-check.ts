@@ -211,12 +211,14 @@ try {
   await count(buyer, 'SELECT id FROM piyre.orders WHERE id=$1', [o3], 1);
   await count(buyer, 'SELECT id FROM piyre.order_amounts WHERE id=$1', [o1], 1);
   await count(
-    anon,
+    admin,
     'SELECT product_id FROM piyre.published_catalog WHERE product_id=$1',
     [published],
     1,
   );
-  await count(anon, 'SELECT product_id FROM piyre.published_catalog WHERE product_id=$1', [pa]);
+  await count(admin, 'SELECT product_id FROM piyre.published_catalog WHERE product_id=$1', [pa]);
+  await deny(anon, 'SELECT * FROM piyre.published_catalog');
+  await deny(anon, 'SELECT * FROM piyre.discovery_rows');
   await deny(anon, 'SELECT * FROM piyre.products');
   await deny(anon, 'SELECT * FROM piyre.order_amounts');
   for (const [t, actor] of [
@@ -279,10 +281,10 @@ try {
   const coverage = await admin.query(
     "SELECT count(*)::int AS total,count(*) FILTER(WHERE rowsecurity)::int AS secured FROM pg_tables WHERE schemaname='piyre'",
   );
-  assert.equal(coverage.rows[0].total, 75);
-  assert.equal(coverage.rows[0].secured, 75);
+  assert.equal(coverage.rows[0].total, 76);
+  assert.equal(coverage.rows[0].secured, 76);
   console.log(
-    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 75/75',
+    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 76/76',
   );
 } finally {
   await Promise.all(clients.map((c) => c.end()));

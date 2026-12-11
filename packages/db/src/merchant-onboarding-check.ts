@@ -156,8 +156,9 @@ try {
       c.release();
     }
   };
+  await assert.rejects(catalog.query('SELECT * FROM piyre.published_catalog'));
   const visible = async () =>
-    (await catalog.query('SELECT product_id FROM piyre.published_catalog WHERE tenant_id=$1', [t]))
+    (await admin.query('SELECT product_id FROM piyre.published_catalog WHERE tenant_id=$1', [t]))
       .rowCount;
   assert.equal(await visible(), 0);
   await assert.rejects(reserve());

@@ -20,3 +20,12 @@ export async function databaseReady(connectionString: string | undefined): Promi
     await pool.end();
   }
 }
+
+export {
+  acquireDiscoverySlot,
+  createDiscoveryPool,
+  discoveryParameters,
+  searchDiscovery,
+  revalidatedResponse,
+  readDiscoveryImage,
+} from './discovery';
