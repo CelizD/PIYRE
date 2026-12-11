@@ -217,6 +217,35 @@ try {
   await assert.rejects(mutate({ ...mod, body: { ...mod.body, maxQty: 0 } }));
   await mutate(mod);
   await mutate({ op: 'MEDIA', body: { id: media, product, published: false } });
+  const storeImage = async (bearer: string, tenant: string, pixels: Buffer) => {
+    const proof = await provider.inspectSession(bearer);
+    const c = await broker.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SELECT piyre_authz.bind_request($1,$2,$3)', [
+        proof.subject,
+        proof.sessionRef,
+        createHash('sha256').update(bearer).digest('hex'),
+      ]);
+      await c.query('SELECT piyre_authz.store_catalog_pixels($1,$2,1,1,$3)', [
+        tenant,
+        media,
+        pixels,
+      ]);
+      await c.query('SELECT piyre_authz.clear_request()');
+      await c.query('COMMIT');
+    } catch (e) {
+      await c.query('ROLLBACK');
+      throw e;
+    } finally {
+      c.release();
+    }
+  };
+  await assert.rejects(storeImage(outsider.bearer, t, Buffer.from([1, 2, 3])));
+  await assert.rejects(storeImage(owner.bearer, t, Buffer.from([1, 2])));
+  await storeImage(owner.bearer, t, Buffer.from([1, 2, 3]));
+  await storeImage(owner.bearer, t, Buffer.from([1, 2, 3]));
+  await assert.rejects(storeImage(owner.bearer, t, Buffer.from([4, 5, 6])));
   const offer = {
     op: 'OFFER' as const,
     body: { id: variant, branch: b, amount: '5000', enabled: true },
@@ -225,12 +254,14 @@ try {
   await assert.rejects(mutate({ ...offer, body: { ...offer.body, amount: '-1' } }));
   await mutate(offer);
   const reader = await service('piyre_catalog_reader');
+  const merchantRef = (await admin.query('SELECT public_ref FROM piyre.tenants WHERE id=$1', [t]))
+    .rows[0].public_ref;
   const publicCount = async () =>
     Number(
       (
         await reader.query(
-          'SELECT count(*) FROM piyre.published_catalog WHERE tenant_id=$1 AND product_id=$2',
-          [t, product],
+          "SELECT count(*) FROM piyre.discover('',$1,null,null,null,null,false,'name',50,0)",
+          [merchantRef],
         )
       ).rows[0].count,
     );

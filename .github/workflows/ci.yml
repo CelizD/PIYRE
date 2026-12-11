@@ -66,6 +66,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/branch-management-check.ts
       - name: F04.03 versioned catalog and branch offers
         run: pnpm exec tsx packages/db/src/catalog-management-check.ts
+      - name: F04.04 public discovery and image safety
+        run: pnpm exec tsx packages/db/src/discovery-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
