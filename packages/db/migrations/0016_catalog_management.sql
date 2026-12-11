@@ -165,7 +165,7 @@ BEGIN
   IF t IS NULL OR b IS NULL OR s IS NULL OR k IS NULL OR variants IS NULL OR quantities IS NULL
     OR cardinality(variants) NOT BETWEEN 1 AND 50 OR cardinality(variants)<>cardinality(quantities)
     OR array_ndims(variants)<>1 OR array_ndims(quantities)<>1
-    OR EXISTS(SELECT 1 FROM unnest(variants,quantities) AS x(v,q) WHERE v IS NULL OR jsonb_typeof(d->'maxQty') IS DISTINCT FROM 'number' OR q IS NULL OR q NOT BETWEEN 1 AND 1000)
+    OR EXISTS(SELECT 1 FROM unnest(variants,quantities) AS x(v,q) WHERE v IS NULL OR q IS NULL OR q NOT BETWEEN 1 AND 1000)
     OR (SELECT count(DISTINCT v) FROM unnest(variants) v)<>cardinality(variants)
   THEN RAISE EXCEPTION 'invalid reservation input' USING ERRCODE='22023'; END IF;
   SELECT jsonb_build_object('branch',b,'slot',s,'lines',jsonb_agg(jsonb_build_array(v,q) ORDER BY v))
