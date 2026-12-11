@@ -1,7 +1,7 @@
 # PIYRE
 
 Pide. Aparta. Paga. Recoge. — Volantius.
-F00 cerrada para sandbox. F01 fundación técnica; no dinero real. Node 24.22.3, pnpm 10.34.9.
+F00 cerrada para sandbox. F01 fundación técnica; F03 cierre sandbox según [acta formal](docs/F03_ACTA_CIERRE_FORMAL.md). No dinero real. Node 24.22.3, pnpm 10.34.9.
 
 ## Desarrollo
 
