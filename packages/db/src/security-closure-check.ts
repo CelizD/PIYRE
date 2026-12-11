@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import { sandboxDatabaseUrl } from './migrations';
+
+const pool = new pg.Pool({ connectionString: sandboxDatabaseUrl(), max: 1 });
+const services = ['piyre_identity_service', 'piyre_session_service', 'piyre_request_broker'];
+const actors = ['piyre_actor', 'piyre_catalog_reader', ...services];
+const privateTables = [
+  'piyre.financial_stepups',
+  'piyre.financial_decisions',
+  'piyre.http_rate_windows',
+  'piyre_authz.request_context',
+  'piyre_authz.principals',
+];
+const privateCommands = [
+  'piyre_commands.reserve_payout(uuid,uuid,uuid,bigint,text)',
+  'piyre_commands.cancel_reserved_payout(uuid,uuid,uuid,bigint)',
+  'piyre_commands.adjust_available(uuid,uuid,uuid,uuid,text,bigint)',
+  'piyre_commands.financial_post(uuid,uuid,text,text,text,bigint)',
+  'piyre_commands.finance_emit(uuid,uuid,uuid,text,text)',
+  'piyre_authz.consume_financial_stepup(uuid,uuid,uuid,bigint,text)',
+  'piyre_authz.financial_mandate_valid(uuid,uuid,uuid,bigint,bigint)',
+];
+const exclusive = [
+  ['piyre_authz.record_financial_stepup(text,text,uuid,uuid,uuid,bigint,text)', services[1]!],
+  ['piyre_authz.bind_request(text,text,text)', services[2]!],
+  ['piyre_authz.admit_http(text)', services[2]!],
+  ['piyre_authz.request_financial_payout(uuid,uuid,uuid,bigint,text)', services[2]!],
+  ['piyre_authz.approve_financial_payout(uuid,uuid,uuid,bigint)', services[2]!],
+  ['piyre_authz.authorize_financial_mandate(uuid,uuid,uuid,bigint)', services[2]!],
+  ['piyre_authz.revoke_financial_stepups(uuid,uuid,uuid)', services[2]!],
+];
+const scalar = async (sql: string, params: unknown[] = []) =>
+  (await pool.query(sql, params)).rows[0]?.ok;
+try {
+  for (const flag of ['COLLECTION_LIVE', 'PAYOUT_LIVE', 'SCHEDULED_PAYOUTS'])
+    assert.equal(process.env[flag], 'false', flag);
+  assert.equal(process.env.PIYRE_MODE, 'sandbox');
+  const roles = await pool.query(
+    'SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=ANY($1)',
+    [actors],
+  );
+  assert.equal(roles.rowCount, actors.length);
+  for (const { rolname, ...attributes } of roles.rows)
+    assert.ok(
+      Object.values(attributes).every((value) => value === false),
+      rolname,
+    );
+  for (const a of services)
+    for (const b of services)
+      if (a !== b)
+        assert.equal(await scalar("SELECT pg_has_role($1,$2,'MEMBER') AS ok", [a, b]), false);
+  for (const role of actors) {
+    for (const table of privateTables)
+      assert.equal(
+        await scalar(
+          "SELECT has_any_column_privilege($1,$2,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege($1,$2,'DELETE,TRUNCATE,TRIGGER') AS ok",
+          [role, table],
+        ),
+        false,
+        role + ' ' + table,
+      );
+    for (const command of privateCommands)
+      assert.equal(
+        await scalar("SELECT has_function_privilege($1,$2,'EXECUTE') AS ok", [role, command]),
+        false,
+        role + ' ' + command,
+      );
+    for (const [command, allowed] of exclusive)
+      assert.equal(
+        await scalar("SELECT has_function_privilege($1,$2,'EXECUTE') AS ok", [role, command]),
+        role === allowed,
+        role + ' ' + command,
+      );
+  }
+  for (const command of [...privateCommands, ...exclusive.map(([command]) => command!)])
+    assert.equal(
+      await scalar(
+        "SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=$1::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS ok",
+        [command],
+      ),
+      false,
+      command,
+    );
+  const unsecured = await pool.query(
+    "SELECT tablename FROM pg_tables WHERE schemaname IN ('piyre','piyre_authz') AND NOT rowsecurity",
+  );
+  assert.deepEqual(unsecured.rows.map((row) => row.tablename).sort(), []);
+  assert.equal(
+    await scalar(
+      "SELECT NOT EXISTS(SELECT 1 FROM piyre.payout_attempts a JOIN piyre.tenants t ON t.id=a.tenant_id WHERE t.name='financial auth fixture') AS ok",
+    ),
+    true,
+  );
+  console.log(
+    'PASS F03.06: financial ACLs, service segregation, no public execute, RLS catalog, live flags and zero dispatch',
+  );
+} finally {
+  await pool.end();
+}
