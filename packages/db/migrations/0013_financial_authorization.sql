@@ -78,7 +78,10 @@ BEGIN
  SELECT * INTO STRICT q FROM piyre.payout_requests WHERE tenant_id=t AND profile_id=p AND currency='MXN' AND id=r FOR UPDATE;
  IF q.requested_by IS DISTINCT FROM piyre_authz.actor_id() OR q.status<>'REQUESTED' OR q.mode<>'MANUAL' OR q.version<>v OR q.request_hash<>body_hash OR NOT piyre_authz.finance_destination(t,p,q.destination_id,q.destination_version,q.policy_version) THEN RAISE EXCEPTION 'denied' USING ERRCODE='42501'; END IF;
  PERFORM piyre_authz.consume_financial_stepup(t,p,r,v,'REQUEST');
- RETURN piyre_commands.reserve_payout(t,p,r,v,body_hash);
+ PERFORM piyre_commands.reserve_payout(t,p,r,v,body_hash);
+ -- Evaluate deferred ledger checks inside this restricted definer boundary.
+ SET CONSTRAINTS ALL IMMEDIATE;
+ RETURN r;
 END $$;
 CREATE FUNCTION piyre_authz.approve_financial_payout(t uuid,p uuid,r uuid,v bigint) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
