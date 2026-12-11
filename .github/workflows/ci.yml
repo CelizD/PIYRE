@@ -58,6 +58,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/authorization-check.ts
       - name: F03.05 financial step-up and segregation
         run: pnpm exec tsx packages/db/src/financial-auth-check.ts
+      - name: F03.06 security closure and privilege catalog
+        run: pnpm exec tsx packages/db/src/security-closure-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests

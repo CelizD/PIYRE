@@ -11,6 +11,10 @@ const patterns = [
   /sk_(live|test)_[a-zA-Z0-9]{16,}/,
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /gh[pousr]_[A-Za-z0-9]{30,}/,
+  /github_pat_[A-Za-z0-9_]{60,}/,
+  /sb_secret_[A-Za-z0-9_-]{16,}/,
+  /(?:AKIA|ASIA)[A-Z0-9]{16}/,
+  /-----BEGIN (?:ENCRYPTED )?PRIVATE KEY-----/,
 ];
 let failed = false;
 for (const file of files) {
@@ -27,4 +31,4 @@ for (const file of files) {
   }
 }
 if (failed) process.exit(1);
-console.log('Basic credential pattern scan passed (not a full secret audit).');
+console.log('Credential pattern scan passed (not a full secret audit).');
