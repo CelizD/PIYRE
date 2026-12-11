@@ -93,17 +93,17 @@ BEGIN
  RETURN v+1;
 END $$;
 CREATE FUNCTION piyre_authz.branch_open_at(t uuid,b uuid,stamp timestamptz) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE x record; localtime timestamp; minute integer; windows jsonb; special boolean;
+DECLARE x record; local_stamp timestamp; local_minute integer; windows jsonb; special boolean;
 BEGIN
  SELECT br.timezone,c.weekly,c.exceptions INTO x FROM piyre.branches br JOIN piyre.branch_configuration c ON (c.tenant_id,c.branch_id)=(br.tenant_id,br.id)
  JOIN piyre.tenants tn ON tn.id=br.tenant_id JOIN piyre.merchant_onboarding m ON m.tenant_id=tn.id
  WHERE br.tenant_id=t AND br.id=b AND br.status='ACTIVE' AND tn.status='ACTIVE' AND m.status='APPROVED';
  IF NOT FOUND OR stamp IS NULL OR NOT isfinite(stamp) THEN RETURN false; END IF;
- localtime:=stamp AT TIME ZONE x.timezone;
- minute:=extract(hour FROM localtime)::integer*60+extract(minute FROM localtime)::integer;
- special:=x.exceptions ? to_char(localtime,'YYYY-MM-DD');
- windows:=CASE WHEN special THEN x.exceptions->to_char(localtime,'YYYY-MM-DD') ELSE x.weekly END;
- RETURN EXISTS(SELECT 1 FROM jsonb_array_elements(windows) j WHERE (special OR (j->>'day')::integer=extract(isodow FROM localtime)::integer) AND minute >= (j->>'start')::integer AND minute < (j->>'end')::integer);
+ local_stamp:=stamp AT TIME ZONE x.timezone;
+ local_minute:=extract(hour FROM local_stamp)::integer*60+extract(minute FROM local_stamp)::integer;
+ special:=x.exceptions ? to_char(local_stamp,'YYYY-MM-DD');
+ windows:=CASE WHEN special THEN x.exceptions->to_char(local_stamp,'YYYY-MM-DD') ELSE x.weekly END;
+ RETURN EXISTS(SELECT 1 FROM jsonb_array_elements(windows) j WHERE (special OR (j->>'day')::integer=extract(isodow FROM local_stamp)::integer) AND local_minute >= (j->>'start')::integer AND local_minute < (j->>'end')::integer);
 END $$;
 CREATE FUNCTION piyre_authz.get_branch_configuration(t uuid,b uuid) RETURNS TABLE(name text,timezone text,status text,version bigint,weekly jsonb,exceptions jsonb,pickup_lead_minutes integer,max_advance_days integer,contact_ref text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
@@ -130,7 +130,7 @@ END $$;
 REVOKE ALL ON FUNCTION piyre_authz.valid_branch_timezone(text),piyre_authz.valid_branch_windows(jsonb,boolean),piyre_authz.valid_branch_exceptions(jsonb),piyre_authz.branch_owner(uuid),piyre_authz.create_branch(uuid,uuid,text,text),piyre_authz.configure_branch(uuid,uuid,bigint,text,text,text,jsonb,jsonb,integer,integer,text),piyre_authz.branch_open_at(uuid,uuid,timestamptz),piyre_authz.get_branch_configuration(uuid,uuid),piyre_authz.set_branch_staff(uuid,uuid,bigint,uuid,text,boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION piyre_authz.create_branch(uuid,uuid,text,text),piyre_authz.configure_branch(uuid,uuid,bigint,text,text,text,jsonb,jsonb,integer,integer,text),piyre_authz.get_branch_configuration(uuid,uuid),piyre_authz.set_branch_staff(uuid,uuid,bigint,uuid,text,boolean) TO piyre_request_broker;
 -- Existing synthetic legacy branches have no config; all new runtime branches do.
--- Validate the entire bounded UTC slot, including each local minute across DST.
+-- Validate the entire bounded UTC slot, including each local local_minute across DST.
 CREATE FUNCTION piyre_authz.branch_slot_available(t uuid,b uuid,start_at timestamptz,end_at timestamptz) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE c piyre.branch_configuration%ROWTYPE;
 BEGIN
