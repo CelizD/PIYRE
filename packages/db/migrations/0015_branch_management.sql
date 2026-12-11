@@ -22,7 +22,7 @@ BEGIN
  IF jsonb_typeof(w) IS DISTINCT FROM 'array' OR jsonb_array_length(w)>28 THEN RETURN false; END IF;
  FOR x IN SELECT value FROM jsonb_array_elements(w) LOOP
   IF jsonb_typeof(x)<>'object' OR NOT (x ? 'start' AND x ? 'end')
-   OR (weekly AND NOT (x ? 'day')) OR (SELECT count(*) FROM jsonb_object_keys(x))<>CASE WHEN weekly THEN 3 ELSE 2 END
+   OR (weekly AND NOT (x ? 'day')) OR (SELECT count(*) FROM jsonb_object_keys(x))<>(CASE WHEN weekly THEN 3 ELSE 2 END)
    OR jsonb_typeof(x->'start')<>'number' OR jsonb_typeof(x->'end')<>'number'
    OR (x->>'start') !~ '^[0-9]{1,4}$' OR (x->>'end') !~ '^[0-9]{1,4}$'
   THEN RETURN false; END IF;
