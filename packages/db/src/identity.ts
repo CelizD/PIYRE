@@ -4,7 +4,7 @@ import type { VerifiedIdentity } from '../../auth/src/index';
 /**
  * Private server boundary. Input must originate from a successful provider /user
  * call, never from HTTP request JSON. No memberships or principals are provisioned.
- * F03.03 will replace the migration-owner fixture connection with a restricted service.
+ * Use an independent LOGIN member of piyre_identity_service; never the migration owner.
  */
 export async function persistIdentity(pool: pg.Pool, identity: VerifiedIdentity): Promise<string> {
   if (

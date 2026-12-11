@@ -54,6 +54,8 @@ jobs:
         run: pnpm db:test:identity
       - name: F03.02 session concurrency and recovery (synthetic IdP)
         run: pnpm exec tsx packages/db/src/session-check.ts
+      - name: F03.03 restricted service RBAC and support
+        run: pnpm exec tsx packages/db/src/authorization-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests

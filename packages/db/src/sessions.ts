@@ -7,7 +7,7 @@ import {
 import { requireMfa, tokenDigest, type SessionProof } from '../../auth/src/session';
 
 /** Private backend boundary: only trusted login results, never request JSON.
- * Migration-owner fixture only until F03.03 provisions a restricted role.
+ * Use an independent LOGIN member of piyre_session_service; never the migration owner.
  */
 export class SessionRegistry {
   constructor(
