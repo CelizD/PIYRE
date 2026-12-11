@@ -28,4 +28,4 @@ export {
   searchDiscovery,
   revalidatedResponse,
   readDiscoveryImage,
-} from './discovery';
+} from './discovery.ts';
