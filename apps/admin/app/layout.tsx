@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import './style.css';
+export const dynamic = 'force-dynamic';
 export const metadata = { title: 'PIYRE | admin', description: 'Fundación sandbox de PIYRE' };
 export default function Layout({ children }: { children: ReactNode }) {
   return (

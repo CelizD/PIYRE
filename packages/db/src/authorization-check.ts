@@ -1,3 +1,5 @@
+import { sessionCookies } from '../../auth/src/http-security';
+import { secureAccess } from './http-access';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
@@ -174,6 +176,47 @@ try {
     "INSERT INTO piyre.support_access(user_id,approved_by,tenant_id,branch_id,reason_ref,expires_at) VALUES($1,$2,$3,$4,'CASE_TEST_01',clock_timestamp()+interval '30 minutes')",
     [support.id, reviewer.id, t, branch],
   );
+  const keys = { current: randomBytes(32) };
+  const issued = sessionCookies(owner.bearer, keys, 60).map((x) => x.split(';')[0]!);
+  const token = issued[1]!.split('=')[1]!;
+  const mk = (scope: unknown) =>
+    new Request('https://sandbox.example.invalid/api/access', {
+      method: 'POST',
+      headers: {
+        origin: 'https://sandbox.example.invalid',
+        cookie: issued.join('; '),
+        'x-csrf-token': token,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(scope),
+    });
+  const admit = async (digest: string) =>
+    (await broker.query('SELECT piyre_authz.admit_http($1) AS allowed', [digest])).rows[0]
+      ?.allowed === true;
+  const deps = {
+    origin: 'https://sandbox.example.invalid',
+    keys,
+    admit,
+    execute: (bearer: string, scope: Parameters<typeof gateway.execute>[1]) =>
+      gateway.execute(bearer, scope),
+    audit: () => {},
+  };
+  assert.equal((await secureAccess(mk(list), deps)).status, 200);
+  assert.equal(
+    (await secureAccess(mk({ ...list, tenant: other, branch: cross }), deps)).status,
+    403,
+  );
+  await assert.rejects(identities.query("SELECT piyre_authz.admit_http(repeat('a',64))"));
+  await assert.rejects(broker.query('SELECT * FROM piyre.http_rate_windows'));
+  const digest = randomBytes(32).toString('hex');
+  const concurrent = await Promise.all(Array.from({ length: 35 }, () => admit(digest)));
+  assert.ok(concurrent.filter(Boolean).length >= 30);
+  const windows = await admin.query('SELECT hits FROM piyre.http_rate_windows WHERE bucket=$1', [
+    digest,
+  ]);
+  assert.ok(windows.rows.every((row) => row.hits <= 31));
+  if (windows.rowCount === 1) assert.equal(concurrent.filter(Boolean).length, 30);
+  console.log('PASS F03.04 HTTP to RLS, shared rate limit and private buckets');
   const summary = { permission: 'SUPPORT_SUMMARY' as const, tenant: t, branch, grant };
   assert.equal((await gateway.execute(support.bearer, summary)).length, 1);
   await assert.rejects(gateway.execute(support.bearer, list));

@@ -33,6 +33,26 @@ try {
         const r = await ready.json();
         if (!health.ok || !ready.ok || h.mode !== 'sandbox' || r.status !== 'ready')
           throw Error('not ready');
+        if (i < 4) {
+          const page = await fetch('http://127.0.0.1:' + (3100 + i) + '/');
+          const csp = page.headers.get('content-security-policy') ?? '';
+          if (
+            !page.ok ||
+            !csp.includes("'strict-dynamic'") ||
+            csp.includes("'unsafe-inline'") ||
+            !csp.includes("'nonce-") ||
+            page.headers.get('x-content-type-options') !== 'nosniff'
+          )
+            throw Error('security headers missing');
+        }
+        if (i === 3) {
+          const denied = await fetch('http://127.0.0.1:3103/api/access', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{}',
+          });
+          if (denied.status !== 503) throw Error('HTTP auth must default disabled');
+        }
         console.log('OK', names[i]);
         last = undefined;
         break;
