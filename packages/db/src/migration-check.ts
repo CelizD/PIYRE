@@ -28,6 +28,7 @@ for (const [label, url] of [
   const beforeF05 = new pg.Client({ connectionString: url });
   await beforeF05.connect();
   let legacy: { tenant: string; branch: string; variant: string; movement: string };
+  let legacyActive: { id: string; expires_at: Date } | undefined;
   let legacyReservation: { id: string; expires_at: Date } | undefined;
   try {
     const insert = async (sql: string, values: unknown[] = []) =>
@@ -66,19 +67,40 @@ for (const [label, url] of [
           [tenant, branch, customer],
         )
       ).rows[0]!;
+      legacyActive = (
+        await beforeF05.query<{ id: string; expires_at: Date }>(
+          "INSERT INTO piyre.inventory_reservations(tenant_id,branch_id,customer_id,expires_at,request_key,request_fingerprint) VALUES($1,$2,$3,now()+interval '10 minutes',gen_random_uuid(),'{}') RETURNING id,expires_at",
+          [tenant, branch, customer],
+        )
+      ).rows[0]!;
     }
   } finally {
     await beforeF05.end();
   }
   assert.equal(await migrate(url, '0019_inventory_management.sql'), 1);
   assert.equal(await migrate(url, '0020_pickup_capacity.sql'), 1);
+  assert.equal(await migrate(url, '0021_atomic_reservation_policy.sql'), 1);
   assert.equal(await migrate(url), 1);
   assert.equal(await migrate(url), 0);
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   const c = await pool.connect();
   try {
     const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
-    assert.equal(meta.rowCount, 21);
+    assert.equal(meta.rowCount, 22);
+    if (legacyActive) {
+      const row = (
+        await c.query(
+          'SELECT state,attempts,due_at,available_at FROM piyre.reservation_expiry_jobs WHERE tenant_id=$1 AND branch_id=$2 AND reservation_id=$3',
+          [legacy.tenant, legacy.branch, legacyActive.id],
+        )
+      ).rows[0];
+      assert.deepEqual(row, {
+        state: 'PENDING',
+        attempts: 0,
+        due_at: legacyActive.expires_at,
+        available_at: legacyActive.expires_at,
+      });
+    }
     if (legacyReservation) {
       const restored = (
         await c.query(
@@ -204,7 +226,7 @@ for (const [label, url] of [
       '23514',
     );
     await c.query('ROLLBACK');
-    console.log('PASS', label, '21 migrations, replay, fixture, RLS flag, FK/checks, journal');
+    console.log('PASS', label, '22 migrations, replay, fixture, RLS flag, FK/checks, journal');
   } finally {
     await c.query('ROLLBACK');
     c.release();

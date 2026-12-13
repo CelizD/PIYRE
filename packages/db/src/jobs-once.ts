@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { sandboxDatabaseUrl } from './migrations';
+import { assertExpiryRole, expiryTick } from './expiry-worker';
 
 async function run(
   variable: 'EVENT_WORKER_DATABASE_URL' | 'RESERVATION_WORKER_DATABASE_URL',
@@ -21,7 +22,8 @@ async function run(
     );
     if (!identity.rows[0]?.allowed) throw new Error('Worker role required');
     if (role === 'piyre_reservation_worker') {
-      await pool.query('SELECT piyre_commands.expire_next_reservation()');
+      await assertExpiryRole(pool);
+      await expiryTick(pool);
       return;
     }
     const { rows } = await pool.query<{

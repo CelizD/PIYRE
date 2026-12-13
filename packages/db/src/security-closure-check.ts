@@ -9,11 +9,14 @@ const services = [
   'piyre_request_broker',
   'piyre_fake_psp_service',
 ];
-const actors = ['piyre_actor', 'piyre_catalog_reader', ...services];
+const expiry = 'piyre_reservation_worker';
+const actors = ['piyre_actor', 'piyre_catalog_reader', expiry, 'piyre_event_worker', ...services];
 const privateTables = [
   'piyre.inventory_adjustments',
   'piyre.pickup_capacity_commands',
   'piyre.reservation_policies',
+  'piyre.reservation_expiry_jobs',
+  'piyre.reservation_admission_windows',
   'piyre.financial_stepups',
   'piyre.financial_decisions',
   'piyre.financial_onboarding_cases',
@@ -22,6 +25,8 @@ const privateTables = [
   'piyre_authz.principals',
 ];
 const privateCommands = [
+  'piyre_commands.requeue_dead_expiry(uuid,uuid,uuid,uuid)',
+  'piyre_commands.sync_expiry_job()',
   'piyre_authz.current_reservation_policy(uuid,uuid)',
   'piyre_authz.inventory_actor(uuid,uuid)',
   'piyre_authz.capacity_actor(uuid,uuid)',
@@ -35,6 +40,13 @@ const privateCommands = [
   'piyre_authz.financial_mandate_valid(uuid,uuid,uuid,bigint,bigint)',
 ];
 const exclusive = [
+  ['piyre_commands.claim_expiry()', expiry],
+  ['piyre_commands.finish_expiry(uuid,uuid,uuid,uuid)', expiry],
+  ['piyre_commands.fail_expiry(uuid,uuid,uuid,uuid,text)', expiry],
+  ['piyre_commands.expiry_metrics()', expiry],
+  ['piyre_commands.reservation_admission_metrics()', expiry],
+  ['piyre_commands.prune_reservation_admission()', expiry],
+  ['piyre_authz.admit_reservation(uuid,uuid)', services[2]!],
   ['piyre_authz.read_reservation_policy(uuid,uuid)', services[2]!],
   ['piyre_authz.configure_reservation_policy(uuid,uuid,uuid,bigint,integer,integer)', services[2]!],
   ['piyre_authz.read_pickup_capacity(uuid,uuid,date,date)', services[2]!],

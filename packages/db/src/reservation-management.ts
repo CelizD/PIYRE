@@ -23,7 +23,7 @@ export type ReservationState = {
   slot_id: string;
 };
 export class ReservationError extends Error {
-  constructor(public readonly code: 'CONFLICT' | 'UNAVAILABLE') {
+  constructor(public readonly code: 'CONFLICT' | 'UNAVAILABLE' | 'RATE_LIMITED') {
     super(code);
   }
 }
@@ -61,6 +61,18 @@ export class ReservationManagement {
     if (new Set(variants).size !== variants.length || quantities.some((q) => !bounded(q, 1, 1000)))
       throw new IdentityError('INVALID');
     const args = [...scope, id(input.slot), id(input.key), variants, quantities];
+    const admitted = await this.run(
+      bearer,
+      false,
+      async (c) =>
+        (
+          await c.query<{ allowed: boolean }>(
+            'SELECT piyre_authz.admit_reservation($1,$2) AS allowed',
+            scope,
+          )
+        ).rows[0]!.allowed,
+    );
+    if (!admitted) throw new ReservationError('RATE_LIMITED');
     return this.run(bearer, false, async (c) => {
       const r = await c.query<{ id: string }>(
         'SELECT piyre_commands.reserve($1,$2,$3,$4,$5::uuid[],$6::integer[]) AS id',
