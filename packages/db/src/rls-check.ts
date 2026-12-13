@@ -281,10 +281,10 @@ try {
   const coverage = await admin.query(
     "SELECT count(*)::int AS total,count(*) FILTER(WHERE rowsecurity)::int AS secured FROM pg_tables WHERE schemaname='piyre'",
   );
-  assert.equal(coverage.rows[0].total, 76);
-  assert.equal(coverage.rows[0].secured, 76);
+  assert.equal(coverage.rows[0].total, 77);
+  assert.equal(coverage.rows[0].secured, 77);
   console.log(
-    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 76/76',
+    'PASS AT-010 database boundary: real login roles; tenant/branch CRUD, identity spoof, revoked/suspended, customer, finance, public view, RLS 77/77',
   );
 } finally {
   await Promise.all(clients.map((c) => c.end()));

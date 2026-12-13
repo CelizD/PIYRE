@@ -3,11 +3,17 @@ import pg from 'pg';
 import { sandboxDatabaseUrl } from './migrations';
 
 const pool = new pg.Pool({ connectionString: sandboxDatabaseUrl(), max: 1 });
-const services = ['piyre_identity_service', 'piyre_session_service', 'piyre_request_broker'];
+const services = [
+  'piyre_identity_service',
+  'piyre_session_service',
+  'piyre_request_broker',
+  'piyre_fake_psp_service',
+];
 const actors = ['piyre_actor', 'piyre_catalog_reader', ...services];
 const privateTables = [
   'piyre.financial_stepups',
   'piyre.financial_decisions',
+  'piyre.financial_onboarding_cases',
   'piyre.http_rate_windows',
   'piyre_authz.request_context',
   'piyre_authz.principals',
@@ -22,6 +28,10 @@ const privateCommands = [
   'piyre_authz.financial_mandate_valid(uuid,uuid,uuid,bigint,bigint)',
 ];
 const exclusive = [
+  ['piyre_authz.complete_fake_onboarding(uuid,uuid,uuid,text)', services[3]!],
+  ['piyre_authz.begin_financial_onboarding(uuid,uuid,bigint,text)', services[2]!],
+  ['piyre_authz.authorize_destination_onboarding(uuid,uuid,uuid,bigint)', services[2]!],
+  ['piyre_authz.financial_onboarding_status(uuid)', services[2]!],
   ['piyre_authz.record_financial_stepup(text,text,uuid,uuid,uuid,bigint,text)', services[1]!],
   ['piyre_authz.bind_request(text,text,text)', services[2]!],
   ['piyre_authz.admit_http(text)', services[2]!],
