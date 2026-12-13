@@ -80,13 +80,14 @@ for (const [label, url] of [
   assert.equal(await migrate(url, '0019_inventory_management.sql'), 1);
   assert.equal(await migrate(url, '0020_pickup_capacity.sql'), 1);
   assert.equal(await migrate(url, '0021_atomic_reservation_policy.sql'), 1);
+  assert.equal(await migrate(url, '0022_reservation_expiry_abuse.sql'), 1);
   assert.equal(await migrate(url), 1);
   assert.equal(await migrate(url), 0);
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   const c = await pool.connect();
   try {
     const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
-    assert.equal(meta.rowCount, 22);
+    assert.equal(meta.rowCount, 23);
     if (legacyActive) {
       const row = (
         await c.query(
@@ -226,7 +227,7 @@ for (const [label, url] of [
       '23514',
     );
     await c.query('ROLLBACK');
-    console.log('PASS', label, '22 migrations, replay, fixture, RLS flag, FK/checks, journal');
+    console.log('PASS', label, '23 migrations, replay, fixture, RLS flag, FK/checks, journal');
   } finally {
     await c.query('ROLLBACK');
     c.release();

@@ -12,6 +12,8 @@ const services = [
 const expiry = 'piyre_reservation_worker';
 const actors = ['piyre_actor', 'piyre_catalog_reader', expiry, 'piyre_event_worker', ...services];
 const privateTables = [
+  'piyre.order_reservation_links',
+  'piyre.order_capture_funding',
   'piyre.inventory_adjustments',
   'piyre.pickup_capacity_commands',
   'piyre.reservation_policies',
@@ -25,6 +27,8 @@ const privateTables = [
   'piyre_authz.principals',
 ];
 const privateCommands = [
+  'piyre_commands.link_sandbox_order(uuid,uuid,uuid,uuid)',
+  'piyre_commands.register_sandbox_capture(uuid,uuid,uuid,uuid,uuid,bigint)',
   'piyre_commands.requeue_dead_expiry(uuid,uuid,uuid,uuid)',
   'piyre_commands.sync_expiry_job()',
   'piyre_authz.current_reservation_policy(uuid,uuid)',
@@ -40,6 +44,8 @@ const privateCommands = [
   'piyre_authz.financial_mandate_valid(uuid,uuid,uuid,bigint,bigint)',
 ];
 const exclusive = [
+  ['piyre_authz.record_sandbox_collection(uuid,uuid,uuid,bigint,text)', services[2]!],
+  ['piyre_authz.record_sandbox_no_show(uuid,uuid,uuid,bigint,uuid)', services[2]!],
   ['piyre_commands.claim_expiry()', expiry],
   ['piyre_commands.finish_expiry(uuid,uuid,uuid,uuid)', expiry],
   ['piyre_commands.fail_expiry(uuid,uuid,uuid,uuid,text)', expiry],
