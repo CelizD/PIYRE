@@ -82,7 +82,7 @@ export function createDiscoveryPool(connectionString: string) {
 }
 export async function verifyDiscoveryReader(pool: pg.Pool) {
   const r = await pool.query(
-    "SELECT pg_has_role(session_user,'piyre_catalog_reader','MEMBER') AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT pg_has_role(session_user,'piyre_actor','MEMBER') AND NOT pg_has_role(session_user,'piyre_request_broker','MEMBER') AND NOT has_table_privilege(session_user,'piyre.products','SELECT') AND NOT has_table_privilege(session_user,'piyre.discovery_rows','SELECT') AND NOT has_table_privilege(session_user,'piyre.catalog_image_pixels','SELECT') AS ok FROM pg_roles WHERE rolname=session_user",
+    "SELECT pg_has_role(session_user,'piyre_catalog_reader','MEMBER') AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT EXISTS(SELECT 1 FROM pg_roles other_role WHERE other_role.rolname NOT IN (session_user,'piyre_catalog_reader') AND pg_has_role(session_user,other_role.rolname,'MEMBER')) AND NOT has_table_privilege(session_user,'piyre.products','SELECT') AND NOT has_table_privilege(session_user,'piyre.discovery_rows','SELECT') AND NOT has_table_privilege(session_user,'piyre.catalog_image_pixels','SELECT') AS ok FROM pg_roles WHERE rolname=session_user",
   );
   if (r.rows[0]?.ok !== true) throw new Error('invalid reader role');
 }
