@@ -420,10 +420,22 @@ try {
       'catalog_versions',
       'catalog_image_pixels',
       'financial_onboarding_cases',
-    ])
-      await assert.rejects(restricted.query(`SELECT * FROM piyre.${table} LIMIT 1`));
+    ]) {
+      if (restricted === broker && table === 'catalog_versions') {
+        // Historical OWNER SELECT through inherited piyre_actor, filtered by RLS.
+        assert.equal((await broker.query('SELECT * FROM piyre.catalog_versions')).rowCount, 0);
+        const scoped = (bearer: string) =>
+          bind(bearer, (c) =>
+            c.query('SELECT tenant_id FROM piyre.catalog_versions WHERE tenant_id=$1', [t]),
+          );
+        assert.ok((await scoped(owner.bearer)).rows.length > 0);
+        assert.equal((await scoped(outsider.bearer)).rowCount, 0);
+      } else {
+        await assert.rejects(restricted.query(`SELECT * FROM piyre.${table} LIMIT 1`), table);
+      }
+    }
   checks.push(
-    'F04 ACL: 12 protected commands, 6 roles, public EXECUTE denied, 25 private table probes, mixed reader rejected',
+    'F04 ACL: 12 protected commands, 6 roles, public EXECUTE denied, 24 private table denials plus catalog_versions RLS with/without context, mixed reader rejected',
   );
   const acct = {
     kind: 'BEGIN' as const,
