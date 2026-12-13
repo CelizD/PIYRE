@@ -7,7 +7,7 @@ export type FinancialIntent = Readonly<{
   profile: string;
   resource: string;
   version: string;
-  purpose: 'REQUEST' | 'APPROVE' | 'MANDATE';
+  purpose: 'REQUEST' | 'APPROVE' | 'MANDATE' | 'DESTINATION';
 }>;
 export function validateIntent(intent: FinancialIntent): void {
   const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -19,7 +19,7 @@ export function validateIntent(intent: FinancialIntent): void {
     typeof intent.version !== 'string' ||
     !/^[1-9][0-9]{0,18}$/.test(intent.version) ||
     BigInt(intent.version) > 9223372036854775807n ||
-    !['REQUEST', 'APPROVE', 'MANDATE'].includes(intent.purpose)
+    !['REQUEST', 'APPROVE', 'MANDATE', 'DESTINATION'].includes(intent.purpose)
   )
     throw new IdentityError('INVALID');
 }

@@ -29,3 +29,5 @@ export {
   revalidatedResponse,
   readDiscoveryImage,
 } from './discovery.ts';
+
+export { FinancialOnboarding, FakePspOnboarding } from './financial-onboarding.ts';
