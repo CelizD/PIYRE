@@ -1,6 +1,6 @@
 # F05 — Inventario, capacidad y apartados: preparación
 
-Entrada condicionada al acta F04 y CI de main aprobado. F05.01 integrada; F05.02 candidata a validación. Reutilizar migraciones F02 y fronteras F04, no reescribir historial ni modificar estados financieros mediante ajustes de stock.
+Entrada condicionada al acta F04 y CI de main aprobado. F05.01–02 integradas; F05.03 candidata a validación. Reutilizar migraciones F02 y fronteras F04, no reescribir historial ni modificar estados financieros mediante ajustes de stock.
 
 | Bloque | Alcance / aceptación prevista                                                                                                                                                            |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

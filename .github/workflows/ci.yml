@@ -76,6 +76,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/inventory-management-check.ts
       - name: F05.02 AT-002 and AT-016 pickup capacity
         run: pnpm exec tsx packages/db/src/pickup-capacity-check.ts
+      - name: F05.03 AT-001 atomic reservation policy and recovery
+        run: pnpm exec tsx packages/db/src/atomic-reservation-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
