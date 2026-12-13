@@ -266,7 +266,7 @@ try {
   );
   const p = await insert(
     `INSERT INTO piyre.merchant_payment_profiles(tenant_id,currency,legal_entity_ref,provider,environment,provider_account_ref,verification_status,policy_version)
-    VALUES($1,'MXN','fixture','fake','sandbox',$1::text,'VERIFIED',1)`,
+    VALUES($1,'MXN','fixture','fake','sandbox',$1::uuid::text,'VERIFIED',1)`,
     [t],
   );
   for (const bucket of [
@@ -364,7 +364,7 @@ try {
   };
   const payment = (o: string, status = 'CAPTURED') =>
     insert(
-      "INSERT INTO piyre.payment_attempts(tenant_id,branch_id,order_id,provider_account_ref,provider_ref,amount_minor,currency,status) VALUES($1,$2,$3,$1::text,$4,1000,'MXN',$5)",
+      "INSERT INTO piyre.payment_attempts(tenant_id,branch_id,order_id,provider_account_ref,provider_ref,amount_minor,currency,status) VALUES($1,$2,$3,$1::uuid::text,$4,1000,'MXN',$5)",
       [t, b, o, randomUUID(), status],
     );
   const capture = async (o: string, pa: string, net = 900) =>
