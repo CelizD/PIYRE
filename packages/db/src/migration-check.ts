@@ -28,6 +28,7 @@ for (const [label, url] of [
   const beforeF05 = new pg.Client({ connectionString: url });
   await beforeF05.connect();
   let legacy: { tenant: string; branch: string; variant: string; movement: string };
+  let legacyReservation: { id: string; expires_at: Date } | undefined;
   try {
     const insert = async (sql: string, values: unknown[] = []) =>
       (await beforeF05.query<{ id: string }>(sql + ' RETURNING id', values)).rows[0]!.id;
@@ -53,17 +54,47 @@ for (const [label, url] of [
       [tenant, branch, variant],
     );
     legacy = { tenant, branch, variant, movement };
+    // Only the isolated empty DB gets this historical reservation: keep the main
+    // upgrade DB's job-queue fixtures unchanged for the existing regression suite.
+    if (label === 'empty database') {
+      const customer = await insert(
+        "INSERT INTO piyre.users(auth_subject) VALUES('legacy-reservation-upgrade')",
+      );
+      legacyReservation = (
+        await beforeF05.query<{ id: string; expires_at: Date }>(
+          "INSERT INTO piyre.inventory_reservations(tenant_id,branch_id,customer_id,expires_at,status) VALUES($1,$2,$3,'2026-01-01T00:00:00Z','RELEASED') RETURNING id,expires_at",
+          [tenant, branch, customer],
+        )
+      ).rows[0]!;
+    }
   } finally {
     await beforeF05.end();
   }
   assert.equal(await migrate(url, '0019_inventory_management.sql'), 1);
+  assert.equal(await migrate(url, '0020_pickup_capacity.sql'), 1);
   assert.equal(await migrate(url), 1);
   assert.equal(await migrate(url), 0);
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   const c = await pool.connect();
   try {
     const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
-    assert.equal(meta.rowCount, 20);
+    assert.equal(meta.rowCount, 21);
+    if (legacyReservation) {
+      const restored = (
+        await c.query(
+          'SELECT id,expires_at,status,reserved_at,policy_version,policy_ttl_minutes,policy_active_limit FROM piyre.inventory_reservations WHERE tenant_id=$1 AND branch_id=$2 AND id=$3',
+          [legacy.tenant, legacy.branch, legacyReservation.id],
+        )
+      ).rows[0];
+      assert.deepEqual(restored, {
+        ...legacyReservation,
+        status: 'RELEASED',
+        reserved_at: null,
+        policy_version: null,
+        policy_ttl_minutes: null,
+        policy_active_limit: null,
+      });
+    }
     assert.deepEqual(
       (
         await c.query(
@@ -173,7 +204,7 @@ for (const [label, url] of [
       '23514',
     );
     await c.query('ROLLBACK');
-    console.log('PASS', label, '20 migrations, replay, fixture, RLS flag, FK/checks, journal');
+    console.log('PASS', label, '21 migrations, replay, fixture, RLS flag, FK/checks, journal');
   } finally {
     await c.query('ROLLBACK');
     c.release();
