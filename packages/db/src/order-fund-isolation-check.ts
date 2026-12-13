@@ -13,7 +13,11 @@ import { MerchantOnboarding } from './merchant-onboarding';
 import { sandboxDatabaseUrl } from './migrations';
 
 const target = sandboxDatabaseUrl();
-const admin = new pg.Pool({ connectionString: target });
+const admin = new pg.Pool({
+  connectionString: target,
+  statement_timeout: 15000,
+  lock_timeout: 10000,
+});
 const pools: pg.Pool[] = [];
 const roles: string[] = [];
 const suffix = randomBytes(6).toString('hex');
@@ -534,6 +538,7 @@ try {
     JSON.stringify(
       {
         sandbox: true,
+        sha: process.env.GITHUB_SHA ?? 'local',
         totals,
         captureReplays: 8,
         concurrentScans: 2,
@@ -546,6 +551,230 @@ try {
   );
   console.log(
     'PASS F05.05: immutable linkage, capture replay, duplicate/late review, token evidence, no-show, RLS, frozen pending lots and ledger rebuild',
+  );
+  // F05.06: one fixture across payment, physical reservations, worker and audit.
+  const deadlocks = async () =>
+    String(
+      (
+        await admin.query(
+          'SELECT pg_stat_get_db_deadlocks(oid)::text AS n FROM pg_database WHERE datname=current_database()',
+        )
+      ).rows[0]!.n,
+    );
+  const deadlocksBefore = await deadlocks();
+  const terminal = async (r: string) =>
+    (
+      await admin.query(
+        `SELECT r.status,r.version,j.state AS job, sr.status AS slot_state,
+       (SELECT count(*)::int FROM piyre.stock_movements WHERE tenant_id=$1 AND branch_id=$2 AND source_ref=$3::uuid::text||':TERMINAL') AS moves,
+       (SELECT count(*)::int FROM piyre.outbox WHERE tenant_id=$1 AND source_ref=$3::uuid::text||':2') AS events,
+       (SELECT count(*)::int FROM piyre.audit_events WHERE tenant_id=$1 AND target_ref=$3::uuid::text AND action IN ('reservation.consumed','reservation.released','reservation.expired')) AS audits
+       FROM piyre.inventory_reservations r JOIN piyre.slot_reservations sr ON (sr.tenant_id,sr.branch_id,sr.reservation_id)=(r.tenant_id,r.branch_id,r.id)
+       JOIN piyre.reservation_expiry_jobs j ON (j.tenant_id,j.branch_id,j.reservation_id)=(r.tenant_id,r.branch_id,r.id)
+       WHERE (r.tenant_id,r.branch_id,r.id)=($1,$2,$3)`,
+        [t, b, r],
+      )
+    ).rows[0]!;
+  const checkTerminal = async (r: string, status: string) => {
+    assert.deepEqual(await terminal(r), {
+      status,
+      version: '2',
+      job: 'DONE',
+      slot_state: status,
+      moves: 1,
+      events: 1,
+      audits: 1,
+    });
+  };
+  const captureSql = 'SELECT piyre_commands.register_sandbox_capture($1,$2,$3,$4,$5,900) AS result';
+  // Crash after all database writes, before commit. Recovery replays once, not partial stock or money.
+  const interrupted = await fixture();
+  const interruptedPayment = await payment(interrupted.o);
+  const preCrashFinance = await finance(),
+    preCrashPhysical = await physical();
+  const crash = await admin.connect();
+  try {
+    await crash.query('BEGIN');
+    assert.equal(
+      (await crash.query(captureSql, [t, b, interrupted.o, p, interruptedPayment])).rows[0]!.result,
+      'TIMELY',
+    );
+  } finally {
+    crash.release(true);
+  }
+  assert.deepEqual(await finance(), preCrashFinance);
+  assert.deepEqual(await physical(), preCrashPhysical);
+  assert.deepEqual(await state(interrupted.o), { state: 'PENDING_PAYMENT', version: '1' });
+  assert.equal((await terminal(interrupted.r)).job, 'PENDING');
+  assert.equal(await capture(interrupted.o, interruptedPayment), 'TIMELY');
+  await checkTerminal(interrupted.r, 'CONSUMED');
+  // Race independent capture and consumer release, both serialized by reservation row.
+  const contested = await fixture();
+  const contestedPayment = await payment(contested.o);
+  const contestedResults = await Promise.all([
+    ...Array.from({ length: 4 }, () => capture(contested.o, contestedPayment)),
+    reservations.release(consumer.bearer, scope, contested.r, '1').then((x) => x.status),
+    reservations.release(consumer.bearer, scope, contested.r, '1').then((x) => x.status),
+  ]);
+  const disposition = contestedResults[0]!;
+  assert.ok(disposition === 'TIMELY' || disposition === 'LATE_REVIEW');
+  assert.ok(contestedResults.slice(0, 4).every((x) => x === disposition));
+  const winningState = disposition === 'TIMELY' ? 'CONSUMED' : 'RELEASED';
+  assert.ok(contestedResults.slice(4).every((x) => x === winningState));
+  await checkTerminal(contested.r, winningState);
+  assert.equal(
+    (await state(contested.o)).state,
+    disposition === 'TIMELY' ? 'CONFIRMED' : 'EXCEPTION',
+  );
+  // Real lease worker competes with release and late payment. Earliest fixture due date isolates the claim.
+  const worker = await service('piyre_reservation_worker');
+  const raced = await fixture(),
+    racedPayment = await payment(raced.o);
+  await admin.query(
+    "UPDATE piyre.inventory_reservations SET expires_at='2000-01-01T00:00:00Z' WHERE (tenant_id,branch_id,id)=($1,$2,$3)",
+    [t, b, raced.r],
+  );
+  const lease = (await worker.query('SELECT * FROM piyre_commands.claim_expiry()')).rows[0]!;
+  assert.equal(lease.reservation_id, raced.r);
+  const finish = async () =>
+    (
+      await worker.query('SELECT piyre_commands.finish_expiry($1,$2,$3,$4) AS ok', [
+        t,
+        b,
+        raced.r,
+        lease.lease_token,
+      ])
+    ).rows[0]!.ok;
+  const outcomes = await Promise.all([
+    capture(raced.o, racedPayment),
+    capture(raced.o, racedPayment),
+    finish(),
+    reservations.release(consumer.bearer, scope, raced.r, '1'),
+  ]);
+  assert.equal(outcomes[0], 'LATE_REVIEW');
+  assert.equal(outcomes[1], 'LATE_REVIEW');
+  const raceTerminal = outcomes[3].status;
+  assert.ok(raceTerminal === 'EXPIRED' || raceTerminal === 'RELEASED');
+  assert.equal(outcomes[2], raceTerminal === 'EXPIRED');
+  await checkTerminal(raced.r, raceTerminal);
+  assert.equal(await finish(), false);
+  assert.equal((await state(raced.o)).state, 'EXCEPTION');
+
+  // Controlled lock contention: TTL crosses while capture waits on stock. Subtransaction must roll back physical writes.
+  const waiting = await fixture(),
+    waitingPayment = await payment(waiting.o);
+  const expiry = (
+    await admin.query(
+      "UPDATE piyre.inventory_reservations SET expires_at=clock_timestamp()+interval '5 seconds' WHERE (tenant_id,branch_id,id)=($1,$2,$3) RETURNING expires_at",
+      [t, b, waiting.r],
+    )
+  ).rows[0]!.expires_at;
+  const beforeWait = await physical();
+  const locker = await admin.connect(),
+    waiter = await admin.connect();
+  let waitingCapture: Promise<pg.QueryResult> | undefined;
+  let blocked = false;
+  try {
+    await locker.query('BEGIN');
+    await locker.query(
+      'SELECT 1 FROM piyre.stock_balances WHERE (tenant_id,branch_id,variant_id)=($1,$2,$3) FOR UPDATE',
+      [t, b, variant],
+    );
+    const waiterPid = (await waiter.query('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
+    waitingCapture = waiter.query(captureSql, [t, b, waiting.o, p, waitingPayment]);
+    // Attach handler immediately; preserve original rejection for await.
+    void waitingCapture.catch(() => undefined);
+    for (let i = 0; i < 50; i++) {
+      const result = (
+        await locker.query(
+          'SELECT cardinality(pg_blocking_pids($1))>0 AND clock_timestamp()<$2 AS blocked',
+          [waiterPid, expiry],
+        )
+      ).rows[0]!;
+      if (result.blocked) {
+        blocked = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(blocked, true, 'capture must be blocked while reservation is valid');
+    await locker.query("SELECT pg_sleep_until($1::timestamptz+interval '100 milliseconds')", [
+      expiry,
+    ]);
+    await locker.query('COMMIT');
+    assert.equal((await waitingCapture).rows[0]!.result, 'LATE_REVIEW');
+  } finally {
+    await locker.query('ROLLBACK');
+    locker.release();
+    if (waitingCapture) await waitingCapture.catch(() => undefined);
+    waiter.release();
+  }
+  assert.deepEqual(await physical(), beforeWait);
+  assert.equal((await terminal(waiting.r)).status, 'ACTIVE');
+  assert.equal((await state(waiting.o)).state, 'EXCEPTION');
+  const beforeRelease = await finance();
+  assert.equal(
+    (await reservations.release(consumer.bearer, scope, waiting.r, '1')).status,
+    'RELEASED',
+  );
+  await checkTerminal(waiting.r, 'RELEASED');
+  assert.deepEqual(await finance(), beforeRelease);
+  const final = (
+    await admin.query(
+      `SELECT p.pending_minor,p.available_minor,p.held_minor,p.payout_reserved_minor,
+    (p.pending_minor,p.available_minor,p.held_minor,p.payout_reserved_minor,p.debt_minor)=(r.pending_minor,r.available_minor,r.held_minor,r.payout_reserved_minor,r.debt_minor) AS matched,
+    (SELECT count(*)::int FROM piyre.order_capture_funding WHERE tenant_id=$1) AS captures,
+    (SELECT count(*)::int FROM piyre.fund_lots WHERE tenant_id=$1 AND available_at IS NOT NULL) AS eligible,
+    (SELECT count(*)::int FROM piyre.handover_receipts WHERE tenant_id=$1) AS receipts,
+    (SELECT coalesce(sum(debit_minor-credit_minor),0)::text FROM piyre.journal_lines WHERE tenant_id=$1) AS imbalance
+    FROM piyre.balance_projection p JOIN piyre.balance_rebuild r USING(tenant_id,profile_id,currency) WHERE p.tenant_id=$1 AND p.profile_id=$2`,
+      [t, p],
+    )
+  ).rows[0]!;
+  assert.deepEqual(final, {
+    pending_minor: '7200',
+    available_minor: '300',
+    held_minor: '200',
+    payout_reserved_minor: '100',
+    matched: true,
+    captures: 8,
+    eligible: 0,
+    receipts: 1,
+    imbalance: '0',
+  });
+  assert.equal(await deadlocks(), deadlocksBefore);
+  const metrics = (await worker.query('SELECT piyre_commands.expiry_metrics() AS metrics')).rows[0]!
+    .metrics;
+  for (const name of ['due', 'leased', 'dead', 'done', 'retrying', 'oldestLagSeconds'])
+    assert.ok(Number.isFinite(Number(metrics[name])) && Number(metrics[name]) >= 0);
+  await mkdir('artifacts/f05', { recursive: true });
+  await writeFile(
+    'artifacts/f05/mixed-lifecycle.json',
+    JSON.stringify(
+      {
+        sha: process.env.GITHUB_SHA ?? 'local',
+        mode: 'sandbox',
+        checks: [
+          'disconnect before capture commit',
+          'capture/release race',
+          'lease worker/release/late capture race',
+          'TTL crosses during real stock lock wait',
+          'terminal stock/slot/queue/audit/outbox once',
+          'ledger rebuild and pending only',
+        ],
+        deadlocksDelta: 0,
+        contestedDisposition: disposition,
+        workerRaceTerminal: raceTerminal,
+        blockedBeforeExpiry: blocked,
+        final,
+        metrics,
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+  console.log(
+    'PASS F05.06 mixed lifecycle: rollback and replay, capture/release/worker race, genuine lock wait over TTL, exact terminal counters, ledger rebuild, zero observed deadlocks',
   );
 } finally {
   await Promise.all(pools.map((p) => p.end()));
