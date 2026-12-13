@@ -78,6 +78,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/pickup-capacity-check.ts
       - name: F05.03 AT-001 atomic reservation policy and recovery
         run: pnpm exec tsx packages/db/src/atomic-reservation-check.ts
+      - name: F05.04 AT-003 expiry leases and abuse limits
+        run: pnpm exec tsx packages/db/src/expiry-abuse-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
