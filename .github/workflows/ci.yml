@@ -82,6 +82,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/expiry-abuse-check.ts
       - name: F05.05 financial isolation and evidence
         run: pnpm exec tsx packages/db/src/order-fund-isolation-check.ts
+      - name: F05.06 integrated evidence and formal closure gate
+        run: pnpm exec tsx packages/db/src/f05-closure-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests
