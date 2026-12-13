@@ -521,6 +521,7 @@ try {
     )
   ).rows[0]!;
   assert.equal(rate.hits, 31);
+  await rateLimited(reservations.reserve(attacker.bearer, input(21)));
   // Seed branch ceiling in the sandbox to exercise atomic shared bucket and isolation.
   const extra = await login(identities, registry, 'aal1');
   await admin.query(
