@@ -72,6 +72,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/financial-onboarding-check.ts
       - name: F04.06 integrated merchant audit and funded suspension
         run: pnpm exec tsx packages/db/src/f04-closure-check.ts
+      - name: F05.01 versioned inventory and reservation contention
+        run: pnpm exec tsx packages/db/src/inventory-management-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests

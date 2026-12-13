@@ -11,6 +11,7 @@ const services = [
 ];
 const actors = ['piyre_actor', 'piyre_catalog_reader', ...services];
 const privateTables = [
+  'piyre.inventory_adjustments',
   'piyre.financial_stepups',
   'piyre.financial_decisions',
   'piyre.financial_onboarding_cases',
@@ -19,6 +20,7 @@ const privateTables = [
   'piyre_authz.principals',
 ];
 const privateCommands = [
+  'piyre_authz.inventory_actor(uuid,uuid)',
   'piyre_commands.reserve_payout(uuid,uuid,uuid,bigint,text)',
   'piyre_commands.cancel_reserved_payout(uuid,uuid,uuid,bigint)',
   'piyre_commands.adjust_available(uuid,uuid,uuid,uuid,text,bigint)',
@@ -28,6 +30,11 @@ const privateCommands = [
   'piyre_authz.financial_mandate_valid(uuid,uuid,uuid,bigint,bigint)',
 ];
 const exclusive = [
+  [
+    'piyre_authz.adjust_inventory(uuid,uuid,uuid,uuid,bigint,integer,text,uuid,text,uuid)',
+    services[2]!,
+  ],
+  ['piyre_authz.read_inventory(uuid,uuid,uuid,integer,uuid)', services[2]!],
   ['piyre_authz.complete_fake_onboarding(uuid,uuid,uuid,text)', services[3]!],
   ['piyre_authz.begin_financial_onboarding(uuid,uuid,bigint,text)', services[2]!],
   ['piyre_authz.authorize_destination_onboarding(uuid,uuid,uuid,bigint)', services[2]!],
