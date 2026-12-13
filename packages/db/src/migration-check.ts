@@ -23,13 +23,64 @@ for (const [label, url] of [
   assert.equal(await migrate(url, '0015_branch_management.sql'), 1);
   assert.equal(await migrate(url, '0016_catalog_management.sql'), 1);
   assert.equal(await migrate(url, '0017_public_discovery.sql'), 1);
+  assert.equal(await migrate(url, '0018_financial_onboarding.sql'), 1);
+  // A pre-F05 balance and movement must survive the additive migration unchanged.
+  const beforeF05 = new pg.Client({ connectionString: url });
+  await beforeF05.connect();
+  let legacy: { tenant: string; branch: string; variant: string; movement: string };
+  try {
+    const insert = async (sql: string, values: unknown[] = []) =>
+      (await beforeF05.query<{ id: string }>(sql + ' RETURNING id', values)).rows[0]!.id;
+    const tenant = await insert("INSERT INTO piyre.tenants(name) VALUES('F05 upgrade fixture')");
+    const branch = await insert(
+      "INSERT INTO piyre.branches(tenant_id,name) VALUES($1,'legacy fixture')",
+      [tenant],
+    );
+    const product = await insert(
+      "INSERT INTO piyre.products(tenant_id,name) VALUES($1,'legacy fixture')",
+      [tenant],
+    );
+    const variant = await insert(
+      "INSERT INTO piyre.variants(tenant_id,product_id,sku) VALUES($1,$2,'LEGACY_FIXTURE')",
+      [tenant, product],
+    );
+    await beforeF05.query(
+      'INSERT INTO piyre.stock_balances(tenant_id,branch_id,variant_id,on_hand,version) VALUES($1,$2,$3,7,3)',
+      [tenant, branch, variant],
+    );
+    const movement = await insert(
+      "INSERT INTO piyre.stock_movements(tenant_id,branch_id,variant_id,delta,reason,source_ref) VALUES($1,$2,$3,7,'fixture','before-f05')",
+      [tenant, branch, variant],
+    );
+    legacy = { tenant, branch, variant, movement };
+  } finally {
+    await beforeF05.end();
+  }
   assert.equal(await migrate(url), 1);
   assert.equal(await migrate(url), 0);
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   const c = await pool.connect();
   try {
     const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
-    assert.equal(meta.rowCount, 18);
+    assert.equal(meta.rowCount, 19);
+    assert.deepEqual(
+      (
+        await c.query(
+          'SELECT on_hand,reserved,version,source_mode,assignment_ref FROM piyre.stock_balances WHERE (tenant_id,branch_id,variant_id)=($1,$2,$3)',
+          [legacy.tenant, legacy.branch, legacy.variant],
+        )
+      ).rows[0],
+      { on_hand: 7, reserved: 0, version: '3', source_mode: 'LOCAL', assignment_ref: null },
+    );
+    assert.deepEqual(
+      (
+        await c.query(
+          'SELECT delta,reason,source_ref FROM piyre.stock_movements WHERE (tenant_id,branch_id,id)=($1,$2,$3)',
+          [legacy.tenant, legacy.branch, legacy.movement],
+        )
+      ).rows[0],
+      { delta: 7, reason: 'fixture', source_ref: 'before-f05' },
+    );
     const fixture = await c.query("SELECT to_regclass('sandbox_fixture.marker') AS marker");
     if (label === 'upgrade F01 fixture') {
       assert.ok(fixture.rows[0]?.marker);
@@ -121,7 +172,7 @@ for (const [label, url] of [
       '23514',
     );
     await c.query('ROLLBACK');
-    console.log('PASS', label, '18 migrations, replay, fixture, RLS flag, FK/checks, journal');
+    console.log('PASS', label, '19 migrations, replay, fixture, RLS flag, FK/checks, journal');
   } finally {
     await c.query('ROLLBACK');
     c.release();
