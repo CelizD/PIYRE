@@ -2,25 +2,27 @@ import type pg from 'pg';
 import { IdentityError, type SupabaseIdentityProvider } from '../../auth/src/index';
 import { requireMfa, tokenDigest } from '../../auth/src/session';
 
-export type AdjustmentReason =
-  | 'RECEIPT'
-  | 'DAMAGE'
-  | 'COUNT_CORRECTION'
-  | 'ASSIGNMENT_INCREASE'
-  | 'ASSIGNMENT_DECREASE';
+const reasons = [
+  'RECEIPT',
+  'DAMAGE',
+  'COUNT_CORRECTION',
+  'ASSIGNMENT_INCREASE',
+  'ASSIGNMENT_DECREASE',
+] as const;
+export type AdjustmentReason = (typeof reasons)[number];
 type Scope = { tenant: string; branch: string; variant: string };
-export type InventoryCommand =
-  | (Scope & { kind: 'READ'; limit: number; before: string | null })
-  | (Scope & {
-      kind: 'ADJUST';
-      key: string;
-      version: string;
-      delta: number;
-      reason: AdjustmentReason;
-      evidence: string;
-      source: 'LOCAL' | 'ASSIGNED';
-      assignment: string | null;
-    });
+type InventoryRead = Scope & { kind: 'READ'; limit: number; before: string | null };
+type InventoryAdjustment = Scope & {
+  kind: 'ADJUST';
+  key: string;
+  version: string;
+  delta: number;
+  reason: AdjustmentReason;
+  evidence: string;
+  source: 'LOCAL' | 'ASSIGNED';
+  assignment: string | null;
+};
+export type InventoryCommand = InventoryRead | InventoryAdjustment;
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 function id(value: string) {
@@ -64,13 +66,7 @@ export class InventoryManagement {
             command.delta < -2147483648 ||
             command.delta > 2147483647 ||
             !['LOCAL', 'ASSIGNED'].includes(command.source) ||
-            ![
-              'RECEIPT',
-              'DAMAGE',
-              'COUNT_CORRECTION',
-              'ASSIGNMENT_INCREASE',
-              'ASSIGNMENT_DECREASE',
-            ].includes(command.reason)
+            !reasons.includes(command.reason)
           )
             throw new IdentityError('INVALID');
           result = await c.query(
