@@ -84,6 +84,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/order-fund-isolation-check.ts
       - name: F05.06 integrated evidence and formal closure gate
         run: pnpm exec tsx packages/db/src/f05-closure-check.ts
+      - name: F06.01 owned cart and modifiers
+        run: pnpm exec tsx packages/db/src/cart-management-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests

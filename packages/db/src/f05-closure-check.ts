@@ -52,13 +52,16 @@ assert.deepEqual(mixed.result.final, {
 });
 const pool = new pg.Pool({ connectionString: sandboxDatabaseUrl(), max: 1 });
 try {
-  const manifest = (await readFile('docs/F05_MIGRATIONS.sha256', 'utf8')).trim().split('\n');
+  const manifest = (await readFile('docs/F06_MIGRATIONS.sha256', 'utf8')).trim().split('\n');
   const recorded = (
     await pool.query<{ name: string; digest: string }>(
       'SELECT name,digest FROM piyre_meta.migrations ORDER BY name',
     )
   ).rows;
-  assert.equal(manifest.length, 23);
+  assert.equal(manifest.length, 24);
+  const f05Manifest = (await readFile('docs/F05_MIGRATIONS.sha256', 'utf8')).trim().split('\n');
+  assert.equal(f05Manifest.length, 23);
+  assert.deepEqual(manifest.slice(0, 23), f05Manifest);
   assert.equal(recorded.length, manifest.length);
   for (const [i, line] of manifest.entries()) {
     const [digest, path] = line.split('  ');
@@ -77,7 +80,7 @@ try {
     await pool.query(`SELECT count(*)::int AS tables,count(*) FILTER(WHERE c.relrowsecurity)::int AS secured
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='piyre' AND c.relkind='r'`)
   ).rows[0]!;
-  assert.deepEqual(rls, { tables: 84, secured: 84 });
+  assert.deepEqual(rls, { tables: 85, secured: 85 });
   const criteria = [
     { id: 'AT-001', evidence: reservations.path, result: reservations.result.AT001 },
     { id: 'AT-002', evidence: capacity.path, result: capacity.result.AT002 },
@@ -109,7 +112,7 @@ try {
     ) + '\n',
   );
   console.log(
-    'PASS F05.06 closure: 4/4 critical reservation AT, six evidence hashes, 23 migration digests, 84 RLS tables, mixed lifecycle and financial gates',
+    'PASS F05.06 closure: 4/4 critical reservation AT, six evidence hashes, 24 migration digests, 85 RLS tables, mixed lifecycle and financial gates',
   );
 } finally {
   await pool.end();

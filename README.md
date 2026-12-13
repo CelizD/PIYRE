@@ -1,7 +1,7 @@
 # PIYRE
 
 Pide. Aparta. Paga. Recoge. — Volantius.
-F00 cerrada para sandbox. F01 fundación técnica; F03 cierre sandbox según [acta formal](docs/F03_ACTA_CIERRE_FORMAL.md). F04 cierre técnico sandbox según [acta formal](docs/F04_ACTA_CIERRE_FORMAL.md), efectiva con CI aprobado y fusión; F05 cierre técnico sandbox según [acta formal](docs/F05_ACTA_CIERRE_FORMAL.md), efectiva con CI aprobado y fusión: [F05.01 Inventario](docs/F05_01_INVENTORY_MANAGEMENT.md), [F05.02 Cupos](docs/F05_02_PICKUP_CAPACITY.md), [F05.03 Reservas](docs/F05_03_ATOMIC_RESERVATIONS.md), [F05.04 Expiración](docs/F05_04_EXPIRY_ABUSE.md), [F05.05 Independencia financiera](docs/F05_05_FINANCIAL_ISOLATION.md), [F05.06 Auditoría integral](docs/F05_06_INTEGRAL_AUDIT.md). [Preparación F06](docs/F06_ENTRY.md). No dinero real. Node 24.22.3, pnpm 10.34.9.
+F00 cerrada para sandbox. F01 fundación técnica; F03 cierre sandbox según [acta formal](docs/F03_ACTA_CIERRE_FORMAL.md). F04 cierre técnico sandbox según [acta formal](docs/F04_ACTA_CIERRE_FORMAL.md), efectiva con CI aprobado y fusión; F05 cierre técnico sandbox según [acta formal](docs/F05_ACTA_CIERRE_FORMAL.md), efectiva con CI aprobado y fusión: [F05.01 Inventario](docs/F05_01_INVENTORY_MANAGEMENT.md), [F05.02 Cupos](docs/F05_02_PICKUP_CAPACITY.md), [F05.03 Reservas](docs/F05_03_ATOMIC_RESERVATIONS.md), [F05.04 Expiración](docs/F05_04_EXPIRY_ABUSE.md), [F05.05 Independencia financiera](docs/F05_05_FINANCIAL_ISOLATION.md), [F05.06 Auditoría integral](docs/F05_06_INTEGRAL_AUDIT.md). [F06 en desarrollo](docs/F06_ENTRY.md): [F06.01 Carrito](docs/F06_01_CART_MANAGEMENT.md). No dinero real. Node 24.22.3, pnpm 10.34.9.
 
 ## Desarrollo
 
