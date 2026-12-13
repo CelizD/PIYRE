@@ -12,6 +12,7 @@ const services = [
 const actors = ['piyre_actor', 'piyre_catalog_reader', ...services];
 const privateTables = [
   'piyre.inventory_adjustments',
+  'piyre.pickup_capacity_commands',
   'piyre.financial_stepups',
   'piyre.financial_decisions',
   'piyre.financial_onboarding_cases',
@@ -21,6 +22,8 @@ const privateTables = [
 ];
 const privateCommands = [
   'piyre_authz.inventory_actor(uuid,uuid)',
+  'piyre_authz.capacity_actor(uuid,uuid)',
+  'piyre_authz.pickup_grid(uuid,uuid,date,date,integer)',
   'piyre_commands.reserve_payout(uuid,uuid,uuid,bigint,text)',
   'piyre_commands.cancel_reserved_payout(uuid,uuid,uuid,bigint)',
   'piyre_commands.adjust_available(uuid,uuid,uuid,uuid,text,bigint)',
@@ -30,6 +33,8 @@ const privateCommands = [
   'piyre_authz.financial_mandate_valid(uuid,uuid,uuid,bigint,bigint)',
 ];
 const exclusive = [
+  ['piyre_authz.read_pickup_capacity(uuid,uuid,date,date)', services[2]!],
+  ['piyre_authz.manage_pickup_capacity(uuid,uuid,uuid,jsonb)', services[2]!],
   [
     'piyre_authz.adjust_inventory(uuid,uuid,uuid,uuid,bigint,integer,text,uuid,text,uuid)',
     services[2]!,
