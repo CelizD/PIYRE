@@ -62,7 +62,9 @@ try {
   assert.equal(recorded.length, manifest.length);
   for (const [i, line] of manifest.entries()) {
     const [digest, path] = line.split('  ');
-    assert.ok(digest && path?.startsWith('packages/db/migrations/'));
+    assert.ok(digest);
+    assert.ok(path);
+    assert.ok(path.startsWith('packages/db/migrations/'));
     assert.equal(
       createHash('sha256')
         .update(await readFile(path))
