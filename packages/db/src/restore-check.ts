@@ -53,14 +53,14 @@ try {
     tablename: string;
     rowsecurity: boolean;
   }>("SELECT tablename,rowsecurity FROM pg_tables WHERE schemaname='piyre' ORDER BY tablename");
-  assert.equal(tables.rowCount, 84);
+  assert.equal(tables.rowCount, 85);
   assert.ok(tables.rows.every((r) => r.rowsecurity));
-  const manifest = (await readFile('docs/F05_MIGRATIONS.sha256', 'utf8')).trim().split('\n');
+  const manifest = (await readFile('docs/F06_MIGRATIONS.sha256', 'utf8')).trim().split('\n');
   const expected = manifest.map((line) => {
     const [digest, path] = line.split('  ');
     return { name: path!.split('/').pop(), digest };
   });
-  assert.equal(expected.length, 23);
+  assert.equal(expected.length, 24);
   for (const c of [source, target]) {
     const meta = await c.query('SELECT name,digest FROM piyre_meta.migrations ORDER BY name');
     assert.deepEqual(meta.rows, expected);
@@ -177,7 +177,7 @@ try {
   await writeFile(evidence + 'restore-fingerprints.json', JSON.stringify(fingerprints, null, 2));
   await writeFile(evidence + 'query-plans.json', JSON.stringify(plans, null, 2));
   console.log(
-    'PASS F02.07 restore: 84 table fingerprints, catalog, twenty-three SHA256 digests, RLS/ACL, indexes and open payout replay without new journal/outbox',
+    'PASS F02.07 restore: 85 table fingerprints, catalog, twenty-four SHA256 digests, RLS/ACL, indexes and open payout replay without new journal/outbox',
   );
 } finally {
   await Promise.allSettled([source.end(), target.end()]);

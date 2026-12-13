@@ -1,6 +1,6 @@
 # F06 — Carrito, cotización y pedidos: preparación
 
-Entrada condicionada al acta formal de F05 y CI verde del commit integrado. Alcance sandbox, MXN, una sucursal por carrito; no PSP real ni fondos liberados. Preservar ADR y contratos F05.
+Entrada acreditada por acta F05 y CI main 49149529404. F06.01 candidata a validación; ver [carrito](F06_01_CART_MANAGEMENT.md). Alcance sandbox, MXN, una sucursal por carrito; no PSP real ni fondos liberados. Preservar ADR y contratos F05.
 
 | Bloque | Alcance / aceptación prevista                                                                                                                 |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -11,4 +11,4 @@ Entrada condicionada al acta formal de F05 y CI verde del commit integrado. Alca
 | F06.05 | Snapshot de precio/neto, impuestos/comisión/subsidios y coste PSP estimado/real diferenciados; AT-034; moneda/total exactos                   |
 | F06.06 | Prueba integral checkout hasta orden pendiente, contratos/error states, expiración/cierre excepcional, trazabilidad, riesgos y acta           |
 
-F06 no cobra ni ejecuta retiros; las funciones owner-only de F05.05 son puentes sintéticos, no endpoints públicos ni autoridad de captura. F06.03 deberá vincular cart/quote/reserva/pedido con líneas y cantidades verificadas server-side, negar quotes vencidas o manipuladas y mantener el vínculo inmutable. F07 valida captura real y late/duplicate; F08 fulfillment; F09 liberación. Políticas comerciales requieren versionado y aprobación. Mantener pendientes F03/F04/F05; F06 no se declara comenzada ni implementada en esta preparación.
+F06 no cobra ni ejecuta retiros; las funciones owner-only de F05.05 son puentes sintéticos, no endpoints públicos ni autoridad de captura. F06.03 deberá vincular cart/quote/reserva/pedido con líneas y cantidades verificadas server-side, negar quotes vencidas o manipuladas y mantener el vínculo inmutable. F07 valida captura real y late/duplicate; F08 fulfillment; F09 liberación. Políticas comerciales requieren versionado y aprobación. Mantener pendientes F03/F04/F05; F06.02–06 permanecen pendientes.
