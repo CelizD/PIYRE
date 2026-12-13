@@ -86,6 +86,8 @@ jobs:
         run: pnpm exec tsx packages/db/src/f05-closure-check.ts
       - name: F06.01 owned cart and modifiers
         run: pnpm exec tsx packages/db/src/cart-management-check.ts
+      - name: F06.02 AT-004 server quote engine
+        run: pnpm exec tsx packages/db/src/quote-engine-check.ts
       - name: Smoke health and readiness
         run: pnpm smoke
       - name: Browser tests

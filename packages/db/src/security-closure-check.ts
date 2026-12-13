@@ -13,6 +13,7 @@ const expiry = 'piyre_reservation_worker';
 const actors = ['piyre_actor', 'piyre_catalog_reader', expiry, 'piyre_event_worker', ...services];
 const privateTables = [
   'piyre.cart_commands',
+  'piyre.quote_policies',
   'piyre.order_reservation_links',
   'piyre.order_capture_funding',
   'piyre.inventory_adjustments',
@@ -30,6 +31,10 @@ const privateTables = [
 const privateCommands = [
   'piyre_authz.cart_actor()',
   'piyre_authz.cart_snapshot(uuid,uuid,uuid)',
+  'piyre_authz.quote_snapshot(uuid,uuid,uuid)',
+  'piyre.guard_quote_policy()',
+  'piyre.guard_quote_line_insert()',
+  'piyre.check_managed_quote()',
   'piyre_commands.link_sandbox_order(uuid,uuid,uuid,uuid)',
   'piyre_commands.register_sandbox_capture(uuid,uuid,uuid,uuid,uuid,bigint)',
   'piyre_commands.requeue_dead_expiry(uuid,uuid,uuid,uuid)',
@@ -47,6 +52,9 @@ const privateCommands = [
   'piyre_authz.financial_mandate_valid(uuid,uuid,uuid,bigint,bigint)',
 ];
 const exclusive = [
+  ['piyre_authz.quote_create(uuid,uuid,uuid,uuid,bigint,uuid,bigint)', services[2]!],
+  ['piyre_authz.quote_read(uuid,uuid,uuid)', services[2]!],
+  ['piyre_authz.quote_policy(uuid,uuid)', services[2]!],
   ['piyre_authz.cart_read(uuid,uuid,uuid)', services[2]!],
   ['piyre_authz.cart_mutate(uuid,uuid,uuid,uuid,bigint,text,jsonb)', services[2]!],
   ['piyre_authz.record_sandbox_collection(uuid,uuid,uuid,bigint,text)', services[2]!],

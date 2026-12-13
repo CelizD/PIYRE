@@ -1,0 +1,15 @@
+# F06.02 — Motor de cotización (sandbox)
+
+## Contrato e invariantes
+
+- Migración 0025 aditiva: las cotizaciones históricas no cambian. Una nueva cotización identifica comercio, sucursal, consumidor, carrito y versión CAS, cupo y política aceptada. Solo el broker con sesión vinculada crea, consulta o lee política; no hay escritura directa desde el cliente.
+- El servidor obtiene precio vigente y modificadores del catálogo; rechaza productos no publicados, categorías archivadas, variantes inválidas, ofertas deshabilitadas, precios no vigentes o ambiguos, modificadores ajenos/archivados, cantidades inválidas y carrito vacío. Rechaza campos de precio enviados al servicio.
+- Importes MXN en centavos, aritmética entera mediante numeric exacto, sin float; redondeo por línea half-up. Subtotal = (precio base + suma de modificadores por unidad) × cantidad. Descuento sobre subtotal; impuesto posterior al descuento: modo EXCLUSIVE agrega impuesto, INCLUDED extrae la parte fiscal sin sumarla de nuevo. Sumas se acotan al bigint firmado y se serializan como cadenas decimales. F06.05 definirá neto, comisión y coste PSP; aquí no se deducen ni inventan.
+- Política por comercio/sucursal, secuencial e inmutable; tasa y descuento en puntos base (0–10000), TTL configurable entre 1 y 15 minutos, referencia de aprobación obligatoria; sin semilla fiscal ni descuento por defecto. Los valores de CI son sintéticos, no tasas legales o comerciales. El cliente acepta versión activa; no puede seleccionar política antigua ni fijar tasas.
+- Snapshot persistido incluye precio/ID, nombres, modificadores, cantidades, desglose, versión, vigencia y política. Cabecera y líneas inmutables y selladas; restricción diferida comprueba recuento y total. Reintento exacto por actor/clave devuelve snapshot original incluso vencido; clave reutilizada con otro alcance/versión/cupo/política devuelve conflicto.
+- Orden de bloqueo: clave de idempotencia, comercio, sucursal, carrito, SKUs por UUID, cupo. Se valida disponibilidad agregada y horario de recogida; vigencia limitada al menor de TTL y comienzo del cupo. No reserva inventario/cupos ni crea órdenes, pagos, ledger o outbox. La disponibilidad puede cambiar al terminar esta transacción.
+- F06.03 debe comprobar vigencia con reloj servidor, propiedad, versión, aceptación del snapshot, reservas atómicas y correspondencia exacta de cantidades y cupo. Repetición de una cotización vencida no renueva vigencia.
+
+## Evidencia y pendientes
+
+AT-004: precio adulterado rechazado; cálculo independiente con descuento e impuesto incluido/excluido, inmutabilidad, sesión/ámbito, concurrencia idempotente, cambios de catálogo/política, stock/cupo insuficiente, expiración configurada y ausencia de efectos físicos/financieros. CI ejecuta `quote-engine-check.ts` y deja `artifacts/f06/quote.json`. Regresión de migración/restore/ACL/RLS (25 migraciones, 86 tablas). El cierre de bloque requiere CI verde y el cierre de F06 queda pendiente. No integración Supabase Auth real, PSP real, reglas fiscales/comerciales aprobadas, interfaz HTTP pública ni dinero real.
